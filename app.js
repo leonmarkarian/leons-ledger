@@ -171,10 +171,7 @@
   }
 
   function categoryOptions(selected) {
-    return state.sections.map((s) => `<optgroup label="${esc(s.name)}">${s.categories.map((c) => {
-      const v = s.id + '|' + c.id;
-      return `<option value="${v}" ${v === selected ? 'selected' : ''}>${esc(s.name)} → ${esc(c.name)}</option>`;
-    }).join('')}</optgroup>`).join('');
+    return state.sections.map((s) => { const v = s.id + '|' + s.categories[0].id; return `<option value="${v}" ${v === selected ? 'selected' : ''}>${esc(s.name)}</option>`; }).join('');
   }
 
   function walletOptions(selected) {
@@ -266,7 +263,7 @@
     scanBusy = true; render();
     try {
       const data = await imageToJpegBase64(file, 1280);
-      const cats = state.sections.flatMap((s) => s.categories.map((c) => `${s.name} → ${c.name}`));
+      const cats = state.sections.flatMap((s) => s.categories.map(() => s.name));
       const prompt = `Read this receipt, invoice or payment screenshot. Reply with ONLY a JSON object, no other text:
 {"amount": number (the total paid), "currency": "USD" or "LBP", "date": "YYYY-MM-DD" or null, "merchant": short name, "category": the best match from this list or null: ${JSON.stringify(cats)}}`;
       const res = await aiRequest('You extract payment details from images. Output strict JSON only.', [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: prompt }] }]);
@@ -370,27 +367,20 @@
     },
 
     income() {
-      const preview = incomePreviewHtml(0);
-      return `<h1>Money in</h1><p class="sub">Type what you got paid. It's split into your buckets automatically.</p>
-        <div class="grid g12">
-          <div class="card">
-            <label class="f">How much?<div class="amount-row"><input class="big" id="incAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" autofocus>${currencySelect('incCur')}</div></label>
-            <div class="small muted mt-s" id="incConv"></div>
-            <label class="f mt">Into<select id="incWallet">${walletOptions()}</select></label>
-            <details class="more mt"><summary>More details</summary>
-              <div class="form-grid mt-s">
-                <label class="f">Date<input id="incDate" type="date" value="${today()}"></label>
-                <label class="f">From<input id="incSource" placeholder="e.g. Salary"></label>
-                <label class="f full">Note<input id="incNote" placeholder="Optional"></label>
-              </div>
-              <label class="row mt-s small muted"><input type="checkbox" id="incCustom"> Change the split for this paycheck only</label>
-            </details>
-            <div class="errors mt-s" id="incErr"></div>
-            <button class="btn primary mt" id="incSave" style="width:100%">Save</button>
-          </div>
-          <div class="card"><h2>Where it goes</h2><div id="incPreview">${preview}</div></div>
+      return `<div class="mio"><h1>Money in</h1>
+        <div class="card">
+          <label class="f">How much?<div class="amount-row"><input class="big" id="incAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" autofocus>${currencySelect('incCur')}</div></label>
+          <div class="small muted mt-s" id="incConv"></div>
+          <label class="f mt">Description<input id="incSource" placeholder="e.g. Salary, gift, freelance job"></label>
+          <div class="f-label mt">Put it into</div>
+          ${bucketTiles('into', incomeInto, ['Split by plan', 'all buckets'])}
+          <div id="incPreview" class="mt-s">${incomePreviewHtml(0, incomeOverrides())}</div>
+          <label class="f mt">Received in<select id="incWallet">${walletOptions()}</select></label>
+          <details class="more mt"><summary>Date</summary><label class="f mt-s">Date<input id="incDate" type="date" value="${today()}"></label></details>
+          <div class="errors mt-s" id="incErr"></div>
+          <button class="btn primary mt" id="incSave" style="width:100%">Save</button>
         </div>
-        ${lastIncomeId ? lastIncomeAdviceHtml() : ''}`;
+        ${lastIncomeId ? lastIncomeAdviceHtml() : ''}</div>`;
     },
 
     spend() {
@@ -398,10 +388,10 @@
       const [t, sub] = titles[spendTab];
       const toggle = spendTab === 'transfer' || spendTab === 'wallet' ? `<div class="seg mt-s"><button data-tab="transfer" class="${spendTab === 'transfer' ? 'active' : ''}">Between buckets</button><button data-tab="wallet" class="${spendTab === 'wallet' ? 'active' : ''}">Between wallets</button></div>` : '';
       const links = spendTab === 'spend' ? `<div class="sub-links"><button class="link" data-tab="transfer">⇄ Move money</button><button class="link" data-tab="recurring">🔁 Repeating bills</button></div>` : `<div class="sub-links"><button class="link" data-tab="spend">← Back to Money out</button></div>`;
-      return `<h1>${t}</h1><p class="sub">${sub}</p>${toggle}
+      return `<div class="mio"><h1>${t}</h1>${spendTab === 'spend' ? '' : `<p class="sub">${sub}</p>`}${toggle}
         ${lastPaymentMsg ? `<div class="card result-card mt">✓ ${esc(lastPaymentMsg)}</div>` : ''}
         ${({ spend: spendForm, transfer: transferForm, wallet: walletTransferForm, recurring: recurringPanel })[spendTab]()}
-        ${links}`;
+        ${links}</div>`;
     },
 
     plan() {
@@ -673,18 +663,12 @@
         <div class="ov-list">${secs.map((sec, si) => `
           <div class="ov-sec" style="--c:${sec.color}">
             <div class="ov-head"><span class="dot"></span>
-              <div class="ov-name"><b>${esc(sec.name)}</b><span class="muted small">${L.SECTION_TYPES[sec.type].label} · ${PURPOSE[sec.type] || ''}</span></div>
-              <div class="ov-amt"><b>${pctTxt(sec.percent)}</b><span class="muted small">of paycheck</span></div></div>
-            <div class="ov-cats">${sec.categories.map((c, ci) => `
-              <div class="ov-cat">
-                <div class="ov-cat-name"><span>${esc(c.name)}</span>${catChips(sec, c)}</div>
-                <b>${pctTxt(sec.percent * c.percent / 100)}</b>
-                <div class="mini-bar"><i style="width:${Number(c.percent) || 0}%"></i></div>
-              </div>`).join('')}</div>
+              <div class="ov-name"><b>${esc(sec.name)}</b><span class="ov-chips">${catChips(sec, sec.categories[0])}</span></div>
+              <div class="ov-amt"><b>${pctTxt(sec.percent)}</b></div></div>
           </div>`).join('')}</div>
       </div>
       <button class="btn primary plan-edit-btn" id="planEdit">✎ Edit plan</button>
-      <p class="muted small">Changing the plan only affects future paychecks. Past ones keep the split they were saved with, so your history stays accurate.</p>`;
+      <p class="muted small">Changes only apply to future paychecks.</p>`;
   }
   function assignStatus(total, ofWhat) {
     const d = L.round2(100 - total);
@@ -706,7 +690,7 @@
   function planFromDraft(d) {
     return d.map((sec) => {
       const t = secPP(sec); const out = Object.assign({}, sec, { percent: t }); delete out._lastName;
-      out.categories = sec.categories.map((c) => { const o = Object.assign({}, c); delete o.pp; return o; });
+      out.categories = sec.categories.map((c) => { const o = Object.assign({}, c); delete o.pp; return o; }); out.categories.forEach((c) => (c.name = out.name));
       if (t > 0) out.categories.forEach((c, i) => (c.percent = (Number(sec.categories[i].pp) || 0) / t * 100));
       else { const parts = L.distribute(100, out.categories.map(() => 1)); out.categories.forEach((c, i) => (c.percent = parts[i])); }
       return out;
@@ -744,20 +728,11 @@
             <button class="icon-btn sp-more" data-details="${bk}" title="More">⋯</button>
           </div>
           <div class="pc-details sp-settings">
-            <div class="sp-inside"><span class="small muted">Inside ${esc(sec.name || 'this')}</span>
-              ${sec.categories.map((c, ci) => { const ck = sec.id + '|' + c.id; return `<div class="pc-row simple ${planOpen.has(ck) ? 'open' : ''}" data-openable>
-                <input class="pc-name-in" value="${esc(c.name)}" data-s="${si}" data-c="${ci}" data-k="name" placeholder="Name">
-                <div class="pct-input pc-pct-in"><input type="text" inputmode="decimal" autocomplete="off" value="${c.pp || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="pp"></div>
-                ${extra ? `<button class="icon-btn" data-details="${ck}" title="${sec.type === 'debt' ? 'Debt details' : 'Goal amount'}">${sec.type === 'debt' ? '⋯' : '🎯'}</button>` : '<span></span>'}
-                <button class="icon-btn" data-delcat="${si}|${ci}" title="Remove">✕</button>
-                ${extra ? `<div class="pc-details">${sec.type === 'debt' ? `
+            ${(() => { const c = sec.categories[0], ci = 0; return sec.type === 'debt' ? `<div class="sp-opts">
                   <label class="f">Total owed<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="target"></div></label>
                   <label class="f">Interest per year<div class="pct-input"><input type="text" inputmode="decimal" autocomplete="off" value="${c.apr || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="apr"></div></label>
-                  <label class="f">Minimum monthly payment<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.minPayment || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="minPayment"></div></label>`
-                : `<label class="f">Goal amount (optional)<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="e.g. 5000" data-s="${si}" data-c="${ci}" data-k="target"></div></label>`}</div>` : ''}
-              </div>`; }).join('')}
-              <button class="link sp-add" data-addcat="${si}">＋ Add inside</button>
-            </div>
+                  <label class="f">Minimum monthly payment<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.minPayment || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="minPayment"></div></label></div>`
+                : extra ? `<label class="f">Goal amount (optional)<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="e.g. 5000" data-s="${si}" data-c="${ci}" data-k="target"></div></label>` : ''; })()}
             <div class="sp-opts">
               <label class="f">Used for<select data-s="${si}" data-k="type">${types.map(([k, t]) => `<option value="${k}" ${sec.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
               <label class="f">Colour<input type="color" value="${sec.color}" data-s="${si}" data-k="color"></label>
@@ -786,19 +761,13 @@
     }
     const word = sec.available < 0 ? 'over' : kept ? 'saved' : sec.type === 'debt' ? 'to pay' : 'left';
     const amt = sec.available < 0 ? m(-sec.available) : m(sec.available);
-    return `<details class="bk" style="--c:${sec.color}"><summary>
-        <span class="dot"></span><span class="bk-name">${esc(sec.name)}</span>
+    const c0 = cats[0]; let line = '';
+    if (c0 && c0.progress && c0.progress.kind === 'debt') line = `${m(c0.progress.remaining)} still owed`;
+    else if (c0 && c0.progress) line = `${Math.round(c0.progress.pct)}% of ${m(c0.progress.target)} goal`;
+    return `<div class="bk flat" style="--c:${sec.color}"><div class="bk-sum">
+        <span class="dot"></span><span class="bk-name">${esc(sec.name)}${line ? `<small class="muted">${line}</small>` : ''}</span>
         <span class="bk-amt ${sec.available < 0 ? 'bad' : ''}"><b>${amt}</b><small>${word}</small></span>
-        <span class="bar ${cls}"><i style="width:${pct}%"></i></span></summary>
-      <div class="bk-cats">${cats.map((c) => {
-        const got = L.round2(c.allocated + c.transferIn - c.transferOut);
-        let line;
-        if (c.progress && c.progress.kind === 'debt') line = `${m(c.progress.remaining)} still owed`;
-        else if (c.progress) line = `${Math.round(c.progress.pct)}% of ${m(c.progress.target)} goal`;
-        else if (got > 0 || c.spent) line = `${m(c.spent)} of ${m(got)} used`;
-        else line = 'Nothing yet';
-        return `<div class="bk-cat"><span>${esc(c.name)}<small class="muted">${line}</small></span><b class="${c.available < 0 ? 'bad' : ''}">${c.available < 0 ? '−' + m(-c.available) : m(c.available)}</b></div>`;
-      }).join('')}</div></details>`;
+        <span class="bar ${cls}"><i style="width:${pct}%"></i></span></div></div>`;
   }
   function sectionCard(s) {
     const type = L.SECTION_TYPES[s.type];
@@ -826,7 +795,7 @@
   }
 
   function activity() {
-    const name = (sid, cid) => { const { section, category } = L.findCategory(state, sid, cid); return section ? `${section.name} → ${category ? category.name : '?'}` : '(deleted category)'; };
+    const name = (sid, cid) => { const { section, category } = L.findCategory(state, sid, cid); return section ? section.name : '(deleted bucket)'; };
     const rows = [];
     const parts = (sid, cid) => { const { section, category } = L.findCategory(state, sid, cid); return section ? [category ? category.name : '?', section.name] : ['Deleted category', '']; };
     state.incomes.forEach((i) => rows.push({ kind: 'income', id: i.id, at: i.createdAt || 0, date: i.date, amount: i.amount, what: i.source || 'Income', note: i.note, detail: ['Into ' + walletName(i.walletId), i.original ? lbp(i.original.amount) : '', byTag(i)].filter(Boolean).join(' · ') }));
@@ -835,8 +804,12 @@
     state.transfers.forEach((t) => rows.push({ kind: 'transfer', id: t.id, at: t.createdAt || 0, date: t.date, amount: t.amount, what: `${name(t.from.sectionId, t.from.categoryId)}  ⇢  ${name(t.to.sectionId, t.to.categoryId)}`, note: t.note, detail: byTag(t) }));
     rows.forEach((r) => {
       const src = r.kind === 'spend' ? state.transactions.find((t) => t.id === r.id) : null;
-      if (src) { const [c, sec] = parts(src.sectionId, src.categoryId); r.title = c; r.sub = [sec, walletName(src.walletId), byTag(src)].filter(Boolean).join(' · '); }
-      else if (r.kind === 'income') { r.title = r.what; r.sub = r.detail; }
+      if (src) { const sec = parts(src.sectionId, src.categoryId)[1] || 'Deleted bucket'; r.title = src.note || sec; r.bucket = sec; r.sub = [src.note ? '' : '', walletName(src.walletId), byTag(src)].filter(Boolean).join(' · '); r.note = ''; }
+      else if (r.kind === 'income') {
+        const inc = state.incomes.find((x) => x.id === r.id); const secs = [...new Set((inc.allocations || []).filter((a) => a.amount > 0).map((a) => a.sectionId))];
+        const one = secs.length === 1 && state.sections.find((x) => x.id === secs[0]);
+        r.title = inc.source || inc.note || 'Money in'; r.bucket = one ? one.name : 'Split by plan'; r.sub = ['Into ' + walletName(inc.walletId), byTag(inc)].filter(Boolean).join(' · '); r.note = inc.source && inc.note ? inc.note : '';
+      }
       else if (r.wallet) { r.title = r.what.replace(/\s+⇢\s+/, ' → '); r.sub = r.detail; }
       else { const t = state.transfers.find((x) => x.id === r.id); const a = parts(t.from.sectionId, t.from.categoryId)[0], b = parts(t.to.sectionId, t.to.categoryId)[0]; r.title = `${a} → ${b}`; r.sub = ['Moved between buckets', byTag(t)].filter(Boolean).join(' · '); }
     });
@@ -856,7 +829,7 @@
     const sub = [r.sub, r.note].filter(Boolean).join(' · ');
     return `<div class="h-row" tabindex="0">
       <span class="act-ico ${ico[r.kind][0]}">${ico[r.kind][1]}</span>
-      <div class="h-main"><div class="h-title">${esc(r.title || r.what)}</div>${sub ? `<div class="h-sub">${esc(sub)}</div>` : ''}</div>
+      <div class="h-main"><div class="h-title">${esc(r.title || r.what)}</div><div class="h-sub">${r.bucket ? `<span class="h-bk">${r.kind === 'income' ? '→ ' : ''}${esc(r.bucket)}</span>` : ''}${sub ? (r.bucket ? '· ' : '') + esc(sub) : ''}</div></div>
       <div class="h-amt ${r.kind === 'income' ? 'good' : ''}">${r.kind === 'income' ? '+' : r.kind === 'spend' ? '−' : ''}${m(Math.abs(r.amount))}</div>
       <div class="h-tools">${r.wallet ? '' : `<button class="btn sm ghost" data-edit="${r.kind}|${r.id}">✎ Edit</button>`}<button class="btn sm ghost danger" data-del="${r.wallet ? 'wtransfer' : r.kind}|${r.id}">✕ Delete</button></div>
     </div>`;
@@ -874,14 +847,25 @@
     const ico = { income: ['in', '＋'], spend: ['out', '−'], transfer: ['tr', '⇄'] };
     return `<div class="act-list">${rows.map((r) => `<div class="act-row">
         <span class="act-ico ${ico[r.kind][0]}">${ico[r.kind][1]}</span>
-        <div class="act-main"><div class="act-what">${esc(r.what)}</div>
-          <div class="muted small">${fmtDate(r.date)}${r.detail ? ' · ' + esc(r.detail) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div>
+        <div class="act-main"><div class="act-what">${esc(r.title || r.what)}</div>
+          <div class="muted small">${r.bucket ? `<b class="h-bk">${r.kind === 'income' ? '→ ' : ''}${esc(r.bucket)}</b>` : ''}${fmtDate(r.date)}</div></div>
         <div class="act-amt ${r.kind === 'income' ? 'good' : r.kind === 'spend' ? 'bad' : ''}">${r.kind === 'income' ? '+' : ''}${m(r.amount)}</div>
         ${editable ? `<div class="act-tools">${r.wallet ? '' : `<button class="icon-btn" data-edit="${r.kind}|${r.id}" title="Edit">✎</button>`}<button class="icon-btn" data-del="${r.wallet ? 'wtransfer' : r.kind}|${r.id}" title="Delete">✕</button></div>` : ''}
       </div>`).join('')}</div>`;
   }
 
+  // Bucket tiles: every bucket with what it has right now. `first` adds an extra tile at the start.
+  function bucketTiles(attr, selected, first) {
+    const bal = L.balances(state);
+    return `<div class="bk-pick">${first ? `<button type="button" class="bk-tile all ${selected === '' ? 'on' : ''}" data-${attr}=""><span class="dot"></span><b>${first[0]}</b><small>${first[1]}</small></button>` : ''}${state.sections.map((sec) => {
+      const c = sec.categories[0]; const v = sec.id + '|' + c.id; const b = bal.get(sec.id, c.id); const av = b ? b.available : 0;
+      return `<button type="button" class="bk-tile ${v === selected ? 'on' : ''}" style="--c:${sec.color}" data-${attr}="${v}"><span class="dot"></span><b>${esc(sec.name)}</b><small class="${av < 0 ? 'bad' : ''}">${av < 0 ? '−' + m(-av) : m(av)}</small></button>`;
+    }).join('')}</div>`;
+  }
+  let incomeInto = '';   // '' = split by plan, otherwise 'sectionId|categoryId'
+
   function incomeOverrides() {
+    if (incomeInto) { const sid = incomeInto.split('|')[0]; const o = {}; state.sections.forEach((x) => { o[x.id] = x.id === sid ? 100 : 0; }); return o; }
     if (!$('#incCustom') || !$('#incCustom').checked) return null;
     const o = {};
     $$('[data-ov]').forEach((el) => { o[el.dataset.ov] = num(el.value); });
@@ -889,22 +873,10 @@
   }
 
   function incomePreviewHtml(amount, overrides) {
-    const split = L.splitIncome(amount || 0, state.sections, overrides);
-    const custom = $('#incCustom') && $('#incCustom').checked;
-    const total = L.round2(L.sum(split.sectionAmounts, (x) => x.percent));
-    const secs = state.sections.map((s, i) => Object.assign({}, s, { percent: split.sectionAmounts[i].percent }));
-    return `${amount ? '' : '<p class="muted small" style="margin-top:0">Type an amount to see where it goes.</p>'}
-    ${planBar(secs)}
-    ${state.sections.map((s, i) => {
-      const sa = split.sectionAmounts[i];
-      return `<div class="pv-sec" style="--c:${s.color}">
-        <div class="pv-head"><span class="dot"></span><b>${esc(s.name)}</b>
-          ${custom ? `<div class="pct-input pv-pct"><input type="text" inputmode="decimal" autocomplete="off" data-ov="${s.id}" value="${sa.percent}"></div>` : `<span class="muted small">${sa.percent}%</span>`}
-          <b class="pv-amt" data-secamt="${s.id}">${m(sa.amount)}</b></div>
-        ${s.categories.length > 1 || s.categories[0].name !== s.name ? `<div class="pv-cats">${s.categories.map((c) => { const a = split.allocations.find((x) => x.categoryId === c.id); return `<div class="pv-cat"><span>${esc(c.name)}</span><span data-catamt="${c.id}">${m(a.amount)}</span></div>`; }).join('')}</div>` : ''}
-      </div>`;
-    }).join('')}
-    ${custom ? `<div class="small mt-s">Total: <b id="ovTotal" class="${Math.abs(total - 100) < 0.001 ? 'good' : 'bad'}">${total}%</b></div>` : ''}`;
+    if (!(amount > 0)) return '<p class="muted small" style="margin:0">Type an amount to see where it goes.</p>';
+    const split = L.splitIncome(amount, state.sections, overrides);
+    const parts = state.sections.map((sec, i) => ({ sec, a: split.sectionAmounts[i].amount })).filter((x) => x.a > 0);
+    return `<div class="pv-line">${parts.map((x) => `<span style="--c:${x.sec.color}"><i></i>${esc(x.sec.name)} <b>+${m(x.a)}</b></span>`).join('')}</div>`;
   }
 
   function lastIncomeAdviceHtml() {
@@ -915,20 +887,20 @@
   }
 
   function spendForm() {
-    return `<div class="card simple-form">
+    const ok = (v) => v && state.sections.some((x) => x.id + '|' + x.categories[0].id === v);
+    const sel = ok(spendForm.last) ? spendForm.last : (state.sections[0].id + '|' + state.sections[0].categories[0].id);
+    return `<div class="card mio-card">
       <div class="row between"><span class="f-label">How much?</span>
         <button class="btn sm" id="spScan" ${scanBusy ? 'disabled' : ''}>${scanBusy ? 'Reading receipt…' : '📷 Scan receipt'}</button><input type="file" id="spScanFile" accept="image/*" capture="environment" class="hidden"></div>
       <div class="amount-row mt-s"><input class="big" id="spAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00">${currencySelect('spCur')}</div>
       <div class="small muted mt-s" id="spConv"></div>
-      <label class="f mt">From which bucket?<select id="spCat">${categoryOptions(spendForm.last)}</select></label>
+      <label class="f mt">Description<input id="spNote" placeholder="e.g. Groceries, dinner with friends"></label>
+      <div class="f-label mt">Take it from</div>
+      ${bucketTiles('pick', sel)}
+      <select id="spCat" class="hidden">${categoryOptions(sel)}</select>
       <div id="spAvail" class="small mt-s"></div>
       <label class="f mt">Paid with<select id="spWallet">${walletOptions(spendForm.lastWallet)}</select></label>
-      <details class="more mt"><summary>More details</summary>
-        <div class="form-grid mt-s">
-          <label class="f">Date<input id="spDate" type="date" value="${today()}"></label>
-          <label class="f">Note<input id="spNote" placeholder="e.g. groceries"></label>
-        </div>
-      </details>
+      <details class="more mt"><summary>Date</summary><label class="f mt-s">Date<input id="spDate" type="date" value="${today()}"></label></details>
       <button class="btn primary mt" id="spSave" style="width:100%">Save</button>
     </div>`;
   }
@@ -975,7 +947,7 @@
       <div class="card"><h2>Your recurring bills</h2>
       ${list.length ? `<table><thead><tr><th>Bill</th><th>Day</th><th class="num">Amount</th><th></th></tr></thead><tbody>${list.map((r) => {
         const { section, category } = L.findCategory(state, r.sectionId, r.categoryId);
-        return `<tr><td>${esc(r.name)}<div class="muted small">${section ? esc(section.name + ' → ' + category.name) : '(deleted bucket)'} · ${esc(walletName(r.walletId))} · ${r.auto ? 'automatic' : 'reminder'}${r.lastLogged === L.monthKey(today()) ? ' · ✓ this month' : ''}</div></td>
+        return `<tr><td>${esc(r.name)}<div class="muted small">${section ? esc(section.name) : '(deleted bucket)'} · ${esc(walletName(r.walletId))} · ${r.auto ? 'automatic' : 'reminder'}${r.lastLogged === L.monthKey(today()) ? ' · ✓ this month' : ''}</div></td>
           <td>${ord(r.day)}</td><td class="num">${m(r.amount)}</td><td class="num"><button class="icon-btn" data-delrc="${r.id}" title="Delete">✕</button></td></tr>`;
       }).join('')}</tbody></table>` : '<div class="empty">No recurring bills yet.</div>'}
       <p class="muted small">Automatic bills are logged the first time you open the app on or after their day. Reminders show on the dashboard (and as a notification) until you mark them paid.</p></div></div>`;
@@ -986,7 +958,7 @@
     const { section, category } = L.findCategory(state, sid, cid);
     const b = L.balances(state).get(sid, cid);
     if (!section || !b) return '';
-    let html = `<div class="stat"><div class="label">${esc(section.name)} → ${esc(category.name)}</div><div class="value ${b.available < 0 ? 'bad' : ''}">${m(b.available)}</div><div class="muted small">available to use</div></div>
+    let html = `<div class="stat"><div class="label">${esc(section.name)}</div><div class="value ${b.available < 0 ? 'bad' : ''}">${m(b.available)}</div><div class="muted small">available to use</div></div>
       <table class="mt"><tr><td class="muted">Allocated from income</td><td class="num">${m(b.allocated)}</td></tr>
       ${b.transferIn || b.transferOut ? `<tr><td class="muted">Moved in / out</td><td class="num">${m(b.transferIn)} / ${m(b.transferOut)}</td></tr>` : ''}
       <tr><td class="muted">${L.SECTION_TYPES[section.type].past} so far</td><td class="num">${m(b.spent)}</td></tr>`;
@@ -1100,10 +1072,11 @@
     const refresh = () => {
       const a = readAmount('#incAmount', '#incCur');
       $('#incConv').textContent = a.cur === 'LBP' && a.raw ? `${lbp(a.raw)} = ${m(a.usd)} at ${state.settings.lbpRate.toLocaleString('en-US')} LBP per $1` : '';
-      $('#incPreview').innerHTML = incomePreviewHtml(a.usd, incomeOverrides()); bindOverrides();
+      $('#incPreview').innerHTML = incomePreviewHtml(a.usd, incomeOverrides());
     };
+    $$('[data-into]').forEach((t) => (t.onclick = () => { incomeInto = t.dataset.into; $$('[data-into]').forEach((x) => x.classList.toggle('on', x === t)); refresh(); }));
     // typing in a percentage box only updates the numbers next to it (no redraw = no jumping cursor)
-    const bindOverrides = () => $$('[data-ov]').forEach((el) => (el.oninput = () => {
+    const bindOverrides = () => 0 && $$('[data-ov]').forEach((el) => (el.oninput = () => {
       const o = incomeOverrides(); const split = L.splitIncome(amt(), state.sections, o);
       split.sectionAmounts.forEach((sa) => { const b = $(`[data-secamt="${sa.sectionId}"]`); if (b) b.textContent = m(sa.amount); });
       split.allocations.forEach((a) => { const d = $(`[data-catamt="${a.categoryId}"]`); if (d) d.textContent = m(a.amount); });
@@ -1111,7 +1084,6 @@
     }));
     $('#incAmount').oninput = refresh;
     $('#incCur').onchange = refresh;
-    $('#incCustom').onchange = refresh;
     $('#incSave').onclick = async () => {
       const amt0 = readAmount('#incAmount', '#incCur');
       const amount = amt0.usd;
@@ -1122,11 +1094,13 @@
       const ov = incomeOverrides();
       if (ov) { const t = L.round2(L.sum(Object.values(ov))); if (Math.abs(t - 100) > 0.001) { err.textContent = `Bucket percentages add up to ${t}% — they need to total 100%.`; return; } }
       const split = L.splitIncome(amount, state.sections, ov);
-      const income = { id: L.uid('inc'), createdAt: Date.now(), by: whoAmI(), date: $('#incDate').value || today(), amount, walletId: $('#incWallet').value, original: amt0.original, source: $('#incSource').value.trim(), note: $('#incNote').value.trim(), allocations: split.allocations, advice: '' };
+      const income = { id: L.uid('inc'), createdAt: Date.now(), by: whoAmI(), date: $('#incDate').value || today(), amount, walletId: $('#incWallet').value, original: amt0.original, source: $('#incSource').value.trim(), note: '', allocations: split.allocations, advice: '' };
       state.incomes.push(income);
       await persist();
       lastIncomeId = income.id;
-      toast(`${m(amount)} logged and split into your ${state.sections.length} buckets.`);
+      const into = incomeInto && state.sections.find((x) => x.id === incomeInto.split('|')[0]);
+      toast(into ? `${m(amount)} added to ${into.name}.` : `${m(amount)} logged and split into your ${state.sections.length} buckets.`);
+      incomeInto = '';
       if (state.settings.autoAdviceOnIncome) adviseOnIncome(income); else render();
     };
   }
@@ -1138,7 +1112,9 @@
         spendForm.last = $('#spCat').value; const [sid, cid] = spendForm.last.split('|'); const bb = L.balances(state).get(sid, cid);
         $('#spAvail').innerHTML = bb ? (bb.available >= 0 ? `<span class="muted">You have <b class="good">${m(bb.available)}</b> left here.</span>` : `<span class="bad">This bucket is already over by ${m(-bb.available)}.</span>`) : '';
       };
-      $('#spCat').onchange = upd; upd();
+      $('#spCat').onchange = () => { upd(); $$('[data-pick]').forEach((x) => x.classList.toggle('on', x.dataset.pick === $('#spCat').value)); };
+      $$('[data-pick]').forEach((t) => (t.onclick = () => { $('#spCat').value = t.dataset.pick; $('#spCat').onchange(); }));
+      upd();
       const conv = () => { const a = readAmount('#spAmount', '#spCur'); $('#spConv').textContent = a.cur === 'LBP' && a.raw ? `${lbp(a.raw)} = ${m(a.usd)}` : ''; };
       $('#spAmount').oninput = conv; $('#spCur').onchange = conv;
       $('#spWallet').onchange = () => { spendForm.lastWallet = $('#spWallet').value; };

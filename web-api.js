@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const KEY = 'leons-ledger-data';
-  const VERSION = '1.8.1';
+  const VERSION = '1.9.0';
   let updateCb = () => {};
 
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (_) {}
