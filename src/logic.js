@@ -57,7 +57,36 @@
   function templateSections(key) {
     const t = TEMPLATES[key] || TEMPLATES.balanced;
     return t.sections.map(([name, type, percent, cats], i) => ({ id: uid('sec'), name, type, percent, color: PALETTE[i % PALETTE.length],
-      categories: cats.map(([n, pc, target]) => cat(n, pc, { target: target || 0 })) }));
+      categories: [cat(name, 100, { target: cats.reduce((t, c) => t + (c[2] || 0), 0) })] }));
+  }
+
+  /** v1.9: every bucket is a single line. Folds any extra categories into the bucket's first one
+   *  and points their history at it. Deterministic, so every synced device ends up the same. */
+  function flattenPlan(s) {
+    if (!s || !Array.isArray(s.sections)) return s;
+    const remap = {};
+    s.sections.forEach((sec) => {
+      if (!Array.isArray(sec.categories) || !sec.categories.length) return;
+      const keep = sec.categories[0];
+      if (sec.categories.length > 1) {
+        const all = sec.categories;
+        keep.target = round2(sum(all, (c) => Number(c.target) || 0));
+        keep.minPayment = round2(sum(all, (c) => Number(c.minPayment) || 0));
+        keep.apr = Math.max(0, ...all.map((c) => Number(c.apr) || 0));
+        keep.note = all.map((c) => c.note).filter(Boolean).join(' · ');
+        all.slice(1).forEach((c) => { remap[sec.id + '|' + c.id] = keep.id; });
+        sec.categories = [keep];
+      }
+      keep.name = sec.name; keep.percent = 100;
+    });
+    if (Object.keys(remap).length) {
+      const fix = (o) => { if (o && o.sectionId) { const n = remap[o.sectionId + '|' + o.categoryId]; if (n) o.categoryId = n; } };
+      (s.incomes || []).forEach((i) => (i.allocations || []).forEach(fix));
+      (s.transactions || []).forEach(fix);
+      (s.recurring || []).forEach(fix);
+      (s.transfers || []).forEach((t) => { fix(t.from); fix(t.to); });
+    }
+    return s;
   }
 
   function defaultState() {
@@ -123,6 +152,7 @@
         c.minPayment = Number(c.minPayment) || 0;
       });
     });
+    flattenPlan(s);
     s.schemaVersion = SCHEMA_VERSION;
     return s;
   }
@@ -232,8 +262,8 @@
     const b = balances(state).get(tx.sectionId, tx.categoryId);
     const type = SECTION_TYPES[section.type] || SECTION_TYPES.other;
     const lines = [`${money(tx.amount, state)} was ${type.verb} ${category.name}.`];
-    if (b.available >= 0) lines.push(`${money(b.available, state)} remaining in the ${section.name} → ${category.name} budget.`);
-    else lines.push(`Over budget by ${money(-b.available, state)} in ${section.name} → ${category.name}.`);
+    if (b.available >= 0) lines.push(`${money(b.available, state)} remaining in ${section.name}.`);
+    else lines.push(`Over budget by ${money(-b.available, state)} in ${section.name}.`);
     if (section.type === 'debt' && category.target > 0) {
       const left = round2(category.target - b.spent);
       lines.push(left > 0 ? `${money(left, state)} still owed of ${money(category.target, state)}.` : `Debt fully paid off! 🎉`);
@@ -262,14 +292,14 @@
     if (recentInc.length) out.push('Recent incomes: ' + recentInc.join('; '));
     const recentTx = state.transactions.slice(-15).map((t) => {
       const { section, category } = findCategory(state, t.sectionId, t.categoryId);
-      return `${t.date.slice(0, 10)} ${m(t.amount)} ${section ? section.name : '?'}→${category ? category.name : '?'}${t.note ? ' (' + t.note + ')' : ''}`;
+      return `${t.date.slice(0, 10)} ${m(t.amount)} ${section ? section.name : '?'}${t.note ? ' (' + t.note + ')' : ''}`;
     });
     if (recentTx.length) out.push('Recent spending/payments: ' + recentTx.join('; '));
     if (focusIncome) {
       out.push(`NEW INCOME JUST LOGGED: ${m(focusIncome.amount)}${focusIncome.source ? ' from ' + focusIncome.source : ''}. It was split as:`);
       focusIncome.allocations.forEach((a) => {
         const { section, category } = findCategory(state, a.sectionId, a.categoryId);
-        if (a.amount) out.push(`   • ${section ? section.name : '?'} → ${category ? category.name : '?'}: ${m(a.amount)}`);
+        if (a.amount) out.push(`   • ${section ? section.name : '?'}: ${m(a.amount)}`);
       });
     }
     return out.join('\n');
@@ -292,7 +322,7 @@
     if (!emergency.length) tips.push('There is no emergency fund section. Most planners suggest building 3–6 months of living costs before investing heavily.');
     if (pctOf('save') + pctOf('invest') < 20) tips.push(`Only ${pctOf('save') + pctOf('invest')}% of income goes to savings and investments. A common rule of thumb is at least 20%.`);
     if (pctOf('spend') > 50) tips.push(`Spending takes ${pctOf('spend')}% of your income — above the 50% often recommended for needs and wants combined.`);
-    const over = bal.sections.flatMap((s) => s.categories.filter((c) => c.available < 0).map((c) => `${s.name} → ${c.name}`));
+    const over = bal.sections.flatMap((s) => s.categories.filter((c) => c.available < 0).map(() => s.name));
     if (over.length) tips.push(`Over budget in: ${over.join(', ')}. Consider moving money into these, or spending less there next period.`);
     const goals = bal.sections.flatMap((s) => s.categories.filter((c) => c.progress && c.progress.kind === 'goal'));
     goals.forEach((g) => { if (g.progress.pct < 100) tips.push(`${g.name}: ${Math.round(g.progress.pct)}% of the ${m(g.target)} goal reached.`); });
@@ -494,7 +524,7 @@
     DEVICE_KEYS.forEach((k) => { out.settings[k] = a.settings[k]; });
     out.settingsUpdatedAt = Math.max(sa, sb);
     out.chat = a.chat || [];
-    return out;
+    return flattenPlan(out);
   }
 
   /** The copy of a budget that is uploaded: no device secrets, no private AI chat. */
@@ -540,7 +570,7 @@
     monthKey, localToday, addMonths, monthLabel, toUSD, walletBalances, monthlySeries, spendingByCategory, avgMonthlyIncome,
     goalTimelines, debtPlan, currentDebts, dueRecurring, upcomingRecurring, recurringTx, toCSV,
     SCHEMA_VERSION, SECTION_TYPES, PALETTE,
-    uid, round2, sum, defaultState, migrate, validatePlan, distribute, splitIncome,
+    uid, round2, sum, defaultState, migrate, flattenPlan, validatePlan, distribute, splitIncome,
     findCategory, balances, money, paymentMessage, summaryForAI, fallbackAdvice
   };
 });

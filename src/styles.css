@@ -908,3 +908,25 @@ p.plan-how { display: block !important; background: none; border: 0; padding: 0;
 .set-pane .card > h2:first-child { display: none; }
 .set-pane .account-card .row.between > h2 { display: none; }
 @media (max-width: 760px) { .set-themes { gap: 6px; } .set-themes .sw { width: 24px; height: 24px; } }
+
+/* ================= v1.9: Money in / out with bucket tiles ================= */
+.mio { max-width: 620px; margin: 0 auto; }
+.mio h1 { margin-bottom: 14px; }
+.bk-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 6px; }
+.bk-tile { display: grid; grid-template-columns: 10px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; background: var(--panel2); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; cursor: pointer; color: var(--text); transition: border-color .15s, background .15s; }
+.bk-tile .dot { grid-row: 1 / 3; width: 10px; height: 10px; border-radius: 4px; background: var(--c, var(--muted)); align-self: start; margin-top: 5px; }
+.bk-tile b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-tile small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.bk-tile.on { border-color: var(--c, var(--accent-ink)); background: var(--panel); box-shadow: 0 0 0 3px rgba(0,0,0,.04); }
+.bk-tile.all { --c: linear-gradient(90deg, #7c9cff, #5ccf9a, #f2b45b, #ef5e8c); }
+.bk-tile.all .dot { background: conic-gradient(#7c9cff 0 50%, #5ccf9a 0 70%, #f2b45b 0 90%, #ef5e8c 0); border-radius: 50%; }
+.bk-tile.all.on { border-color: var(--accent-ink); }
+.pv-line { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; color: var(--muted); }
+.pv-line span { display: inline-flex; align-items: center; gap: 5px; } .pv-line i { width: 8px; height: 8px; border-radius: 3px; background: var(--c); } .pv-line b { color: var(--good); }
+.bk.flat .bk-sum { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 13px 2px; }
+.bk.flat .bk-name { display: flex; flex-direction: column; } .bk.flat .bk-name small { font-size: 12px; font-weight: 500; }
+.bk.flat .bk-name::after { content: none !important; }
+.bk.flat .bar { grid-column: 2 / -1; height: 6px; } .bk.flat .bar > i { background: var(--c); }
+.ov-name { display: flex; flex-direction: column; gap: 4px; }
+.h-bk { display: inline-block; font-weight: 700; color: var(--text); opacity: .75; margin-right: 6px; }
+.h-bk + :empty { display: none; }
