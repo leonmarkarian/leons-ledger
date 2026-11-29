@@ -452,7 +452,7 @@
       const catMax = Math.max(1, ...cats.map((c) => c.amount));
       const lastMonth = L.addMonths(L.monthKey(today()), -1);
       const reports = state.monthlyReports.slice().sort((a, b) => b.month.localeCompare(a.month));
-      return `<div class="row between"><div><h1>Reports</h1><p class="sub">Where your money came from and where it went.</p></div>
+      return `<button class="link set-back" data-go="history">‹ History</button><div class="row between"><div><h1>Reports</h1><p class="sub">Where your money came from and where it went.</p></div>
           <div class="row wrap"><button class="btn" id="rpCsv">⬇ Export to Excel (CSV)</button><button class="btn primary" id="rpPrint">📄 Export PDF report</button></div></div>
         <div class="tabs">${[[3, '3 months'], [6, '6 months'], [12, '12 months'], [0, 'All time']].map(([k, l]) => `<button data-range="${k}" class="${reportRange === k ? 'active' : ''}">${l}</button>`).join('')}</div>
         <div class="grid g3">
@@ -480,7 +480,7 @@
       if (!historyMonth || !months.includes(historyMonth)) historyMonth = cur;
       const kindOk = (r) => historyFilter === 'all' || r.kind === historyFilter;
       const q = historySearch.trim().toLowerCase();
-      const head = `<div class="h-page"><div class="row between h-top"><h1>History</h1><button class="btn sm" data-go="reports">▦ Reports</button></div>
+      const head = `<div class="h-page"><div class="h-top"><h1>History</h1></div>
         <div class="h-controls">
           <div class="h-search"><span>⌕</span><input id="hSearch" placeholder="Search notes, categories, amounts…" value="${esc(historySearch)}" autocomplete="off">${q ? '<button class="icon-btn" id="hClear" title="Clear">✕</button>' : ''}</div>
           <div class="seg">${[['all', 'All'], ['income', 'Money in'], ['spend', 'Money out'], ['transfer', 'Moves']].map(([k, l]) => `<button data-filter="${k}" class="${historyFilter === k ? 'active' : ''}">${l}</button>`).join('')}</div>
@@ -508,6 +508,11 @@
             <div><span>Difference</span><b class="${tin - tout < 0 ? 'bad' : ''}">${tin - tout < 0 ? '−' : '+'}${m(Math.abs(tin - tout))}</b></div>
           </div>
         </div>
+        <button class="h-report" data-go="reports">
+          <span class="h-report-ico">📊</span>
+          <span class="h-report-txt"><b>Charts & reports</b><small>See where your money went · Download PDF or Excel</small></span>
+          <span class="set-chev">›</span>
+        </button>
         ${rows.length ? historyDays(rows) : `<div class="card empty">${inMonth.length ? 'Nothing of this type this month.' : 'Nothing logged in ' + monthLabel(historyMonth) + ' yet.'}</div>`}
         <p class="muted small h-hint">Tap an entry to edit or delete it.</p></div>`;
     },
