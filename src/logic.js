@@ -89,6 +89,44 @@
     return s;
   }
 
+  /** v2.0: goals and debts are their own simple list. Older plans kept them as bucket targets:
+   *  move those over once (ids are derived from the bucket, so synced devices agree). */
+  function migrateGoals(s) {
+    if (!Array.isArray(s.goals)) s.goals = [];
+    if (s.goalsMigrated) return s;
+    s.sections.forEach((sec) => sec.categories.forEach((c) => {
+      const t = Number(c.target) || 0;
+      if (t > 0 && (sec.type === 'save' || sec.type === 'invest')) s.goals.push({ id: 'g_' + c.id, kind: 'goal', name: sec.name, target: t, createdAt: 1 });
+      if (t > 0 && sec.type === 'debt') {
+        const paid = sum(s.transactions.filter((x) => x.sectionId === sec.id && x.categoryId === c.id), (x) => x.amount);
+        const left = round2(t - paid); if (left > 0) s.goals.push({ id: 'g_' + c.id, kind: 'debt', name: sec.name, target: left, createdAt: 1 });
+      }
+      c.target = 0;
+    }));
+    s.goalsMigrated = true;
+    return s;
+  }
+
+  /** Goals fill up from everything in Savings-type buckets, top goal first. Debts count what was paid towards them. */
+  function goalsProgress(state) {
+    const bal = balances(state);
+    const pool = round2(sum(bal.sections.filter((x) => x.type === 'save' || x.type === 'invest'), (x) => Math.max(0, x.available)));
+    const savePct = sum(state.sections.filter((x) => x.type === 'save' || x.type === 'invest'), (x) => x.percent);
+    const perMonth = round2(avgMonthlyIncome(state, 3) * savePct / 100);
+    let left = pool, need = 0;
+    const goals = state.goals.filter((g) => g.kind === 'goal').map((g) => {
+      const saved = round2(Math.min(g.target, Math.max(0, left))); left = round2(left - saved);
+      need = round2(need + (g.target - saved));
+      const months = saved >= g.target ? 0 : perMonth > 0 ? Math.ceil(need / perMonth) : null;
+      return Object.assign({}, g, { saved, pct: g.target ? Math.min(100, saved / g.target * 100) : 0, months });
+    });
+    const debts = state.goals.filter((g) => g.kind === 'debt').map((g) => {
+      const paid = round2(sum(state.transactions.filter((t) => t.debtId === g.id), (t) => t.amount));
+      return Object.assign({}, g, { paid, left: round2(Math.max(0, g.target - paid)), pct: g.target ? Math.min(100, paid / g.target * 100) : 0 });
+    });
+    return { pool, free: round2(Math.max(0, left)), perMonth, goals, debts };
+  }
+
   function defaultState() {
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -110,6 +148,8 @@
       incomes: [],       // {id,date,amount,source,note,allocations:[{sectionId,categoryId,amount}],advice}
       transactions: [],  // {id,date,sectionId,categoryId,amount,method,note}
       transfers: [],     // {id,date,from:{sectionId,categoryId},to:{...},amount,note}
+      goals: [],         // v2.0: {id,kind:'goal'|'debt',name,target,createdAt,updatedAt}. Debt payments are transactions with debtId.
+      goalsMigrated: true,
       walletTransfers: [], // {id,date,fromWalletId,toWalletId,amount,note}
       recurring: [],     // {id,name,amount,sectionId,categoryId,walletId,day,auto,lastLogged:'YYYY-MM'}
       monthlyReports: [],// {month:'YYYY-MM', text, date}
@@ -123,7 +163,7 @@
     if (!state || typeof state !== 'object') return base;
     const s = Object.assign({}, base, state);
     s.settings = Object.assign({}, base.settings, state.settings || {});
-    ['incomes', 'transactions', 'transfers', 'walletTransfers', 'recurring', 'monthlyReports', 'chat'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
+    ['incomes', 'transactions', 'transfers', 'walletTransfers', 'recurring', 'monthlyReports', 'chat', 'goals'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
     if (!s.deleted || typeof s.deleted !== 'object') s.deleted = {};
     // wallets: older versions only had a list of payment-method names
     if (!Array.isArray(state.settings && state.settings.wallets) || !state.settings.wallets.length) {
@@ -153,6 +193,8 @@
       });
     });
     flattenPlan(s);
+    if (!state.goalsMigrated) s.goalsMigrated = false;
+    migrateGoals(s);
     s.schemaVersion = SCHEMA_VERSION;
     return s;
   }
@@ -487,7 +529,7 @@
 
   // ---------- Sync helpers ----------
   const DEVICE_KEYS = ['apiKey', 'pinHash', 'theme', 'themePicked'];
-  const LIST_KEYS = ['incomes', 'transactions', 'transfers', 'walletTransfers', 'recurring'];
+  const LIST_KEYS = ['incomes', 'transactions', 'transfers', 'walletTransfers', 'recurring', 'goals'];
   const stamp = (x) => x.updatedAt || x.createdAt || 0;
 
   /** Merge two copies of the same budget (e.g. this device and the server). Entries are combined by id,
@@ -568,7 +610,7 @@
     mdToHtml,
     mergeStates, forUpload, sameBudget, isEmptyBudget, DEVICE_KEYS,
     monthKey, localToday, addMonths, monthLabel, toUSD, walletBalances, monthlySeries, spendingByCategory, avgMonthlyIncome,
-    goalTimelines, debtPlan, currentDebts, dueRecurring, upcomingRecurring, recurringTx, toCSV,
+    goalsProgress, migrateGoals, goalTimelines, debtPlan, currentDebts, dueRecurring, upcomingRecurring, recurringTx, toCSV,
     SCHEMA_VERSION, SECTION_TYPES, PALETTE,
     uid, round2, sum, defaultState, migrate, flattenPlan, validatePlan, distribute, splitIncome,
     findCategory, balances, money, paymentMessage, summaryForAI, fallbackAdvice
