@@ -666,14 +666,14 @@
   // The editor works in "% of paycheck" for every category; bucket shares are just the sum of their categories.
   function draftFromPlan(sections) {
     const d = JSON.parse(JSON.stringify(sections));
-    d.forEach((sec) => sec.categories.forEach((c) => (c.pp = L.round2((Number(sec.percent) || 0) * (Number(c.percent) || 0) / 100))));
+    d.forEach((sec) => { sec._lastName = sec.name; sec.categories.forEach((c) => (c.pp = L.round2((Number(sec.percent) || 0) * (Number(c.percent) || 0) / 100))); });
     return d;
   }
   const secPP = (sec) => L.round2(L.sum(sec.categories, (c) => Number(c.pp) || 0));
   const draftTotal = () => L.round2(L.sum(draftPlan, secPP));
   function planFromDraft(d) {
     return d.map((sec) => {
-      const t = secPP(sec); const out = Object.assign({}, sec, { percent: t });
+      const t = secPP(sec); const out = Object.assign({}, sec, { percent: t }); delete out._lastName;
       out.categories = sec.categories.map((c) => { const o = Object.assign({}, c); delete o.pp; return o; });
       if (t > 0) out.categories.forEach((c, i) => (c.percent = (Number(sec.categories[i].pp) || 0) / t * 100));
       else { const parts = L.distribute(100, out.categories.map(() => 1)); out.categories.forEach((c, i) => (c.percent = parts[i])); }
@@ -683,49 +683,59 @@
   function draftCheck() {
     const total = draftTotal(); const errors = [];
     draftPlan.forEach((sec) => { if (!sec.categories.length) errors.push(`"${sec.name}" has no categories.`); });
+    if (draftPlan.some((sec) => !String(sec.name).trim() || sec.categories.some((c) => !String(c.name).trim()))) errors.push('Give every line a name.');
     return { ok: Math.abs(total - 100) < 0.001 && !errors.length, errors, total };
+  }
+  function planMeter(total) {
+    const left = L.round2(100 - total);
+    const txt = Math.abs(left) < 0.001 ? '✓ All 100% given out' : left > 0 ? `${pctTxt(left)} left to give out` : `${pctTxt(-left)} too much. Lower something`;
+    const cls = Math.abs(left) < 0.001 ? 'good' : left > 0 ? 'warn' : 'bad';
+    return `<div class="pm ${cls}"><div class="pm-row"><b>${pctTxt(total)}</b><span>${txt}</span></div><div class="pm-bar"><i style="width:${Math.min(100, total)}%"></i></div></div>`;
   }
   function planEditorHtml() {
     if (!draftPlan) draftPlan = draftFromPlan(state.sections);
-    const v = draftCheck(); const st = assignStatus(v.total, 'your paycheck');
-    const types = Object.entries(L.SECTION_TYPES); const ex = planExample;
-    return `<div class="sticky-bar plan-edit-bar"><div class="row between"><div><h1>Edit split plan</h1>
-          <div class="assign ${st.cls}" id="planStatus">${st.text}</div></div>
-        <div class="row"><button class="btn ghost" id="planCancel">Cancel</button><button class="btn primary" id="planSave" ${v.ok ? '' : 'disabled'}>Save plan</button></div></div>
+    const v = draftCheck(); const types = Object.entries(L.SECTION_TYPES);
+    return `<div class="sticky-bar plan-edit-bar">
+        <div class="row between"><h1>Edit plan</h1><div class="row"><button class="btn ghost" id="planCancel">Cancel</button><button class="btn primary" id="planSave" ${v.ok ? '' : 'disabled'}>Save</button></div></div>
+        <div id="planStatus">${planMeter(v.total)}</div>
         <div class="errors" id="planErrors">${v.errors.map((e) => `<div>• ${esc(e)}</div>`).join('')}</div></div>
-      <div class="card plan-how"><b>How it works</b><span class="muted">Give each category a share of your <b>whole paycheck</b>. Everything together must add up to 100%. The bucket totals add themselves up.</span></div>
+      <p class="plan-how">Type a <b>%</b> for each one. Together they make <b>100%</b>.</p>
+      <div class="card sp-list">
       ${draftPlan.map((sec, si) => {
-        return `<div class="plan-sec" style="--c:${sec.color}">
-          <div class="ps-head">
-            <input type="color" value="${sec.color}" data-s="${si}" data-k="color" title="Bucket colour">
-            <label class="f ps-name">Bucket name<input value="${esc(sec.name)}" data-s="${si}" data-k="name" placeholder="e.g. Needs"></label>
-            <label class="f ps-type">Used for<select data-s="${si}" data-k="type">${types.map(([k, t]) => `<option value="${k}" ${sec.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
-            <div class="ps-pct ps-total"><span class="muted small">Bucket total</span><b data-sectot="${si}">${pctTxt(secPP(sec))}</b></div>
-            <button class="icon-btn ps-del" data-delsec="${si}" title="Delete bucket">✕</button>
+        const bk = 'sec|' + sec.id; const open = planOpen.has(bk);
+        const extra = sec.type === 'save' || sec.type === 'invest' || sec.type === 'debt';
+        return `<div class="sp-item ${open ? 'open' : ''}" style="--c:${sec.color}" data-openable>
+          <div class="sp-line">
+            <span class="dot"></span>
+            <input class="sp-name-in" value="${esc(sec.name)}" data-s="${si}" data-k="name" placeholder="Name" aria-label="Name">
+            <div class="pct-input sp-pct-in"><input type="text" inputmode="decimal" autocomplete="off" value="${secPP(sec) || ''}" placeholder="0" data-bk="${si}" aria-label="Percent"></div>
+            <button class="icon-btn sp-more" data-details="${bk}" title="More">⋯</button>
           </div>
-          <div class="ps-cats">
-            <div class="ps-cats-head"><span class="small"><b>Categories in ${esc(sec.name || 'this bucket')}</b></span></div>
-            ${sec.categories.map((c, ci) => { const key = si + '|' + ci; const open = planOpen.has(sec.id + '|' + c.id);
-              return `<div class="pc-row ${open ? 'open' : ''}">
-                <label class="f pc-name">Category<input value="${esc(c.name)}" data-s="${si}" data-c="${ci}" data-k="name" placeholder="e.g. Groceries"></label>
-                <label class="f pc-pct">% of paycheck<div class="pct-input"><input type="text" inputmode="decimal" autocomplete="off" value="${c.pp}" data-s="${si}" data-c="${ci}" data-k="pp"></div></label>
-                <div class="pc-amt" data-cathelp="${key}"><span class="muted small">e.g. of ${m(ex)}</span><b>${m(ex * (Number(c.pp) || 0) / 100)}</b></div>
-                <button class="btn sm ghost pc-more" data-details="${sec.id}|${c.id}">${detailsLabel(sec, c)} <span class="chev">▾</span></button>
-                <button class="icon-btn pc-del" data-delcat="${key}" title="Delete category">✕</button>
-                <div class="pc-details">
-                  ${sec.type === 'debt' ? `
-                    <label class="f">Total owed<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="target"></div></label>
-                    <label class="f">Interest per year<div class="pct-input"><input type="text" inputmode="decimal" autocomplete="off" value="${c.apr || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="apr"></div></label>
-                    <label class="f">Minimum monthly payment<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.minPayment || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="minPayment"></div></label>`
-                  : `<label class="f">${sec.type === 'spend' ? 'Target amount (optional)' : 'Goal amount (optional)'}<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="e.g. 5000" data-s="${si}" data-c="${ci}" data-k="target"></div></label>
-                    <label class="f pc-note">Note (optional)<input value="${esc(c.note || '')}" data-s="${si}" data-c="${ci}" data-k="note" placeholder="Anything to remember"></label>`}
-                </div>
+          <div class="pc-details sp-settings">
+            <div class="sp-inside"><span class="small muted">Inside ${esc(sec.name || 'this')}</span>
+              ${sec.categories.map((c, ci) => { const ck = sec.id + '|' + c.id; return `<div class="pc-row simple ${planOpen.has(ck) ? 'open' : ''}" data-openable>
+                <input class="pc-name-in" value="${esc(c.name)}" data-s="${si}" data-c="${ci}" data-k="name" placeholder="Name">
+                <div class="pct-input pc-pct-in"><input type="text" inputmode="decimal" autocomplete="off" value="${c.pp || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="pp"></div>
+                ${extra ? `<button class="icon-btn" data-details="${ck}" title="${sec.type === 'debt' ? 'Debt details' : 'Goal amount'}">${sec.type === 'debt' ? '⋯' : '🎯'}</button>` : '<span></span>'}
+                <button class="icon-btn" data-delcat="${si}|${ci}" title="Remove">✕</button>
+                ${extra ? `<div class="pc-details">${sec.type === 'debt' ? `
+                  <label class="f">Total owed<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="target"></div></label>
+                  <label class="f">Interest per year<div class="pct-input"><input type="text" inputmode="decimal" autocomplete="off" value="${c.apr || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="apr"></div></label>
+                  <label class="f">Minimum monthly payment<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.minPayment || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="minPayment"></div></label>`
+                : `<label class="f">Goal amount (optional)<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="e.g. 5000" data-s="${si}" data-c="${ci}" data-k="target"></div></label>`}</div>` : ''}
               </div>`; }).join('')}
-            <button class="btn sm" data-addcat="${si}">＋ Add category</button>
-          </div></div>`;
+              <button class="link sp-add" data-addcat="${si}">＋ Add inside</button>
+            </div>
+            <div class="sp-opts">
+              <label class="f">Used for<select data-s="${si}" data-k="type">${types.map(([k, t]) => `<option value="${k}" ${sec.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
+              <label class="f">Colour<input type="color" value="${sec.color}" data-s="${si}" data-k="color"></label>
+            </div>
+            <button class="btn sm ghost danger" data-delsec="${si}">Delete ${esc(sec.name || 'this')}</button>
+          </div>
+        </div>`;
       }).join('')}
-      <button class="btn add-bucket" id="planAddSec">＋ Add bucket</button>
-      <p class="muted small">Changing the plan only affects future paychecks. Past ones keep the split they were saved with.</p>`;
+      </div>
+      <button class="btn add-bucket" id="planAddSec">＋ Add</button>`;
   }
 
   // ---------------- Page fragments ----------------
@@ -1166,17 +1176,32 @@
         const target = el.dataset.c != null ? sec.categories[+el.dataset.c] : sec;
         target[k] = ['percent', 'pp', 'target', 'apr', 'minPayment'].includes(k) ? num(el.value) : el.value;
         if (k === 'color' || k === 'type') rerender();       // a picker changed: safe to redraw
-        else updateLive();                                   // typing: update numbers in place (no jumping cursor)
+        else {
+          // a bucket with one part: keep that part's name in step with the bucket name
+          if (k === 'name' && el.dataset.c == null && sec.categories.length === 1 && (!sec.categories[0].name || sec.categories[0].name === sec._lastName || sec.categories[0].name === 'General')) { sec.categories[0].name = el.value; const ci = $(`[data-s="${el.dataset.s}"][data-c="0"][data-k="name"]`); if (ci) ci.value = el.value; }
+          if (k === 'name' && el.dataset.c == null) sec._lastName = el.value;
+          updateLive();
+        } // typing: update numbers in place (no jumping cursor)
       });
     });
+    $$('[data-bk]').forEach((el) => el.addEventListener('input', () => {
+      const si = +el.dataset.bk; const sec = draftPlan[si]; const want = Math.max(0, num(el.value)); const cur = secPP(sec);
+      if (cur > 0) sec.categories.forEach((c) => (c.pp = L.round2((Number(c.pp) || 0) * want / cur)));
+      else sec.categories.forEach((c, i) => (c.pp = i === 0 ? want : 0));
+      // fix rounding so the parts add up exactly to what was typed
+      const diff = L.round2(want - secPP(sec)); if (diff && sec.categories.length) sec.categories[0].pp = L.round2(sec.categories[0].pp + diff);
+      sec.categories.forEach((c, ci) => { const x = $(`[data-s="${si}"][data-c="${ci}"][data-k="pp"]`); if (x) x.value = c.pp || ''; });
+      updateLive();
+    }));
     function updateLive() {
       const ex = planExample;
-      const v = draftCheck(); const st = assignStatus(v.total, 'your paycheck');
-      const ps = $('#planStatus'); ps.textContent = st.text; ps.className = 'assign ' + st.cls;
+      const v = draftCheck();
+      $('#planStatus').innerHTML = planMeter(v.total);
       $('#planErrors').innerHTML = v.errors.map((e) => `<div>• ${esc(e)}</div>`).join('');
       $('#planSave').disabled = !v.ok;
       draftPlan.forEach((sec, si) => {
         const t = $(`[data-sectot="${si}"]`); if (t) t.textContent = pctTxt(secPP(sec));
+        const bi = $(`[data-bk="${si}"]`); if (bi && document.activeElement !== bi) bi.value = secPP(sec) || '';
         sec.categories.forEach((c, ci) => {
           const x = $(`[data-cathelp="${si}|${ci}"]`);
           if (x) x.innerHTML = `<span class="muted small">e.g. of ${m(ex)}</span><b>${m(ex * (Number(c.pp) || 0) / 100)}</b>`;
@@ -1184,13 +1209,13 @@
       });
     }
     $$('[data-details]').forEach((b) => (b.onclick = () => {
-      const k = b.dataset.details; const row = b.closest('.pc-row');
+      const k = b.dataset.details; const row = b.closest('[data-openable]');
       if (planOpen.has(k)) planOpen.delete(k); else planOpen.add(k);
       row.classList.toggle('open', planOpen.has(k));
-      if (planOpen.has(k)) { const f = $('.pc-details input', row); if (f) setTimeout(() => f.focus(), 50); }
+      if (planOpen.has(k)) { const f = $('.pc-details input:not([type=color])', row); if (f) setTimeout(() => f.focus(), 50); }
     }));
-    $('#planAddSec').onclick = () => { draftPlan.push({ id: L.uid('sec'), name: 'New bucket', type: 'other', percent: 0, color: L.PALETTE[draftPlan.length % L.PALETTE.length], categories: [{ id: L.uid('cat'), name: 'General', percent: 100, pp: 0, target: 0, note: '' }] }); rerender(); };
-    $$('[data-addcat]').forEach((b) => (b.onclick = () => { draftPlan[+b.dataset.addcat].categories.push({ id: L.uid('cat'), name: 'New category', percent: 0, pp: 0, target: 0, note: '' }); rerender(); }));
+    $('#planAddSec').onclick = () => { draftPlan.push({ id: L.uid('sec'), name: '', type: 'spend', percent: 0, color: L.PALETTE[draftPlan.length % L.PALETTE.length], categories: [{ id: L.uid('cat'), name: '', percent: 100, pp: 0, target: 0, note: '' }] }); rerender(); const ins = $$('.sp-name-in'); if (ins.length) ins[ins.length - 1].focus(); };
+    $$('[data-addcat]').forEach((b) => (b.onclick = () => { draftPlan[+b.dataset.addcat].categories.push({ id: L.uid('cat'), name: '', percent: 0, pp: 0, target: 0, note: '' }); rerender(); const ins = $$(`[data-s="${b.dataset.addcat}"][data-k="name"][data-c]`); if (ins.length) ins[ins.length - 1].focus(); }));
     $$('[data-delcat]').forEach((b) => (b.onclick = async () => {
       const [si, ci] = b.dataset.delcat.split('|').map(Number); const sec = draftPlan[si];
       if (sec.categories.length === 1) return toast('A bucket needs at least one category — delete the bucket instead.', true);
