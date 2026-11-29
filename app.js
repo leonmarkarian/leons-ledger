@@ -400,47 +400,27 @@
     },
 
     goals() {
-      const goals = L.goalTimelines(state, goalExtras);
-      const debts = L.currentDebts(state);
-      const inc = L.avgMonthlyIncome(state, 3);
-      const debtPct = L.sum(state.sections.filter((x) => x.type === 'debt'), (x) => x.percent);
-      if (debtBudget == null) debtBudget = L.round2(inc * debtPct / 100);
-      const plan = L.debtPlan(debts, debtBudget, debtStrategy);
-      const other = L.debtPlan(debts, debtBudget, debtStrategy === 'avalanche' ? 'snowball' : 'avalanche');
-      const thisMonth = L.monthKey(today());
-      return `<h1>Goals & debts</h1><p class="sub">When you'll reach each goal, and the fastest way to become debt-free.</p>
-        <div class="card"><h2>Savings goals</h2>
-          ${inc ? `<p class="muted small" style="margin-top:0">Based on your average income of <b>${m(inc)}</b>/month over your last 3 months of income and your split plan. Drag a slider to see what saving extra each month does.</p>` : `<p class="muted small" style="margin-top:0">Log some income first so the app can estimate how fast your goals fill up.</p>`}
-          ${goals.length ? goals.map((g) => `<div class="goal" data-goal="${g.categoryId}" style="--c:${g.color}">
-            <div class="row between"><div><b>${esc(g.name)}</b> <span class="muted small">${esc(g.section)}</span></div><div><b>${m(g.saved)}</b> <span class="muted">of ${m(g.target)}</span></div></div>
-            <div class="bar mt-s"><i style="width:${g.pct}%;background:${g.color}"></i></div>
-            <div class="row between mt-s wrap small">
-              <span class="muted">Plan adds <b>${m(g.planRate)}</b>/month${g.extra ? ` + <b class="g-extra-v">${m(g.extra)}</b> extra` : ''}</span>
-              <span class="g-eta">${g.left <= 0 ? '<b class="good">Goal reached 🎉</b>' : g.months == null ? '<span class="warn">Not growing yet — give it a share in your plan</span>' : `<b>${g.months}</b> month${g.months === 1 ? '' : 's'} left · <b>${L.monthLabel(g.eta)}</b>`}</span>
-            </div>
-            ${g.left > 0 ? `<label class="slider-row small muted">Extra per month <input type="range" min="0" max="${Math.max(200, Math.ceil(g.left / 100) * 10)}" step="10" value="${g.extra}" data-extra="${g.categoryId}"><span class="g-extra-label">${m(g.extra)}</span></label>` : ''}
-          </div>`).join('') : `<div class="empty">No goals yet. In <a href="#" data-go="plan">Split plan</a>, give a savings category a <b>Goal</b> amount (e.g. Wedding $10,000).</div>`}
-        </div>
-
-        <div class="card mt"><h2>Debt payoff planner</h2>
-          ${debts.length ? `
-          <div class="row wrap">
-            <label class="f" style="min-width:200px">Paying towards debts each month<div class="money-input" data-sym="${sym()}"><input id="dbBudget" type="text" inputmode="decimal" autocomplete="off" min="0" step="10" value="${debtBudget}"></div></label>
-            <div class="tabs" style="margin:18px 0 0"><button data-strat="avalanche" class="${debtStrategy === 'avalanche' ? 'active' : ''}">Avalanche · highest interest first</button><button data-strat="snowball" class="${debtStrategy === 'snowball' ? 'active' : ''}">Snowball · smallest first</button></div>
-          </div>
-          ${debts.some((d) => !d.apr) ? `<p class="small warn">Tip: add each debt's interest rate and minimum payment in Split plan for an accurate plan.</p>` : ''}
-          ${!plan.ok ? `<div class="result-card card mt bad">At ${m(debtBudget)}/month the debts ${plan.reason === 'no-budget' ? "won't go down — set an amount above" : 'grow faster than you pay them. Increase the monthly amount'}.</div>` : `
-          <div class="grid g3 mt">
-            <div class="card stat"><div class="label">Debt-free in</div><div class="value">${plan.months} mo</div><div class="muted small mt-s">${L.monthLabel(L.addMonths(thisMonth, plan.months))}</div></div>
-            <div class="card stat"><div class="label">Interest you'll pay</div><div class="value">${m(plan.totalInterest)}</div>${other.ok && other.totalInterest !== plan.totalInterest ? `<div class="muted small mt-s">${other.totalInterest > plan.totalInterest ? 'Saves' : 'Costs'} ${m(Math.abs(other.totalInterest - plan.totalInterest))} vs ${debtStrategy === 'avalanche' ? 'snowball' : 'avalanche'}</div>` : ''}</div>
-            <div class="card stat"><div class="label">Still owed</div><div class="value">${m(L.sum(debts, (d) => d.balance))}</div><div class="muted small mt-s">${debts.length} debt${debts.length === 1 ? '' : 's'}</div></div>
-          </div>
-          ${plan.underMin ? `<p class="small warn">That's below your minimum payments (${m(plan.minTotal)}/month).</p>` : ''}
-          <table class="mt"><thead><tr><th>Order</th><th>Debt</th><th class="num">Owed</th><th class="num">Interest</th><th class="num">Paid off</th></tr></thead><tbody>
-          ${plan.debts.slice().sort((a, b) => a.paidOffMonth - b.paidOffMonth).map((d, i) => { const src = debts.find((x) => x.name === d.name);
-            return `<tr><td>${i + 1}</td><td>${esc(d.name)}${d.apr ? ` <span class="muted small">${d.apr}%/yr</span>` : ''}</td><td class="num">${m(src ? src.balance : 0)}</td><td class="num">${m(d.interest)}</td><td class="num"><b>${L.monthLabel(L.addMonths(thisMonth, d.paidOffMonth))}</b></td></tr>`; }).join('')}
-          </tbody></table>`}` : `<div class="empty">No debts with a total. In <a href="#" data-go="plan">Split plan</a>, set a <b>Total owed</b> on your debt categories.</div>`}
+      const G = L.goalsProgress(state);
+      const months = (n) => n == null ? 'Add money to Savings to start' : n === 0 ? '✓ Reached' : `About ${n} month${n === 1 ? '' : 's'} to go`;
+      const item = (g) => `<div class="gd-item" style="--c:var(--good)">
+          <div class="gd-top"><b>${esc(g.name)}</b><button class="icon-btn gd-del" data-gdel="${g.id}" title="Remove">✕</button></div>
+          <div class="gd-nums">${g.kind === 'debt' ? `<b>${m(g.left)}</b> <span>left to pay of ${m(g.target)}</span>` : `<b>${m(g.saved)}</b> <span>of ${m(g.target)}</span>`}</div>
+          <div class="bar gd-bar"><i style="width:${g.pct}%"></i></div>
+          <div class="gd-foot">${g.kind === 'debt' ? (g.left > 0 ? `<span class="muted small">${m(g.paid)} paid so far</span><button class="btn sm primary" data-gpay="${g.id}">Pay</button>` : '<b class="good">✓ Paid off</b>') : `<span class="muted small">${months(g.months)}</span>`}</div>
         </div>`;
+      const addForm = (kind, q, ph) => `<div class="gd-add" data-gaddbox="${kind}">
+          <input placeholder="${ph}" data-gname="${kind}" autocomplete="off">
+          <div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" placeholder="Amount" data-gamt="${kind}"></div>
+          <button class="btn primary" data-gadd="${kind}">Add</button></div>`;
+      return `<div class="gd-page"><h1>Goals & debts</h1>
+        <div class="card gd-pool"><span>🏦</span><div><small>In your Savings</small><b>${m(G.pool)}</b></div><p class="muted small">Goals fill up from your Savings, top one first. Debts are paid from Savings too.</p></div>
+        <h2 class="gd-h">🎯 Saving for</h2>
+        ${G.goals.map(item).join('') || '<p class="muted small gd-empty">Nothing yet. Add what you want to save for below.</p>'}
+        ${addForm('goal', 'What are you saving for?', 'What for? e.g. Car, Wedding')}
+        <h2 class="gd-h">💳 Debts to close</h2>
+        ${G.debts.map(item).join('') || '<p class="muted small gd-empty">No debts. Add one below if you owe money.</p>'}
+        ${addForm('debt', 'What do you owe?', 'What do you owe? e.g. Credit card')}
+      </div>`;
     },
 
     reports() {
@@ -733,11 +713,6 @@
             <button class="icon-btn sp-more" data-details="${bk}" title="More">⋯</button>
           </div>
           <div class="pc-details sp-settings">
-            ${(() => { const c = sec.categories[0], ci = 0; return sec.type === 'debt' ? `<div class="sp-opts">
-                  <label class="f">Total owed<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="target"></div></label>
-                  <label class="f">Interest per year<div class="pct-input"><input type="text" inputmode="decimal" autocomplete="off" value="${c.apr || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="apr"></div></label>
-                  <label class="f">Minimum monthly payment<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.minPayment || ''}" placeholder="0" data-s="${si}" data-c="${ci}" data-k="minPayment"></div></label></div>`
-                : extra ? `<label class="f">Goal amount (optional)<div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" value="${c.target || ''}" placeholder="e.g. 5000" data-s="${si}" data-c="${ci}" data-k="target"></div></label>` : ''; })()}
             <div class="sp-opts">
               <label class="f">Used for<select data-s="${si}" data-k="type">${types.map(([k, t]) => `<option value="${k}" ${sec.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
               <label class="f">Colour<input type="color" value="${sec.color}" data-s="${si}" data-k="color"></label>
@@ -1597,15 +1572,38 @@
   }
 
   function bindGoals() {
-    $$('[data-extra]').forEach((el) => (el.oninput = () => {
-      const id = el.dataset.extra; goalExtras[id] = Number(el.value) || 0;
-      const g = L.goalTimelines(state, goalExtras).find((x) => x.categoryId === id); const box = el.closest('.goal');
-      $('.g-extra-label', box).textContent = m(g.extra);
-      $('.g-eta', box).innerHTML = g.left <= 0 ? '<b class="good">Goal reached 🎉</b>' : g.months == null ? '<span class="warn">Not growing yet</span>' : `<b>${g.months}</b> month${g.months === 1 ? '' : 's'} left · <b>${L.monthLabel(g.eta)}</b>`;
+    $$('[data-gadd]').forEach((b) => (b.onclick = async () => {
+      const kind = b.dataset.gadd; const name = $(`[data-gname="${kind}"]`).value.trim(); const target = num($(`[data-gamt="${kind}"]`).value);
+      if (!name) return toast(kind === 'debt' ? 'Write what you owe.' : 'Write what you are saving for.', true);
+      if (!(target > 0)) return toast('Type the amount.', true);
+      state.goals.push({ id: L.uid('g'), kind, name, target, createdAt: Date.now(), updatedAt: Date.now() });
+      await persist(); toast(kind === 'debt' ? 'Debt added.' : 'Goal added.'); render();
     }));
-    $$('[data-extra]').forEach((el) => (el.onchange = () => { const y = $('#main').scrollTop; render(); $('#main').scrollTop = y; }));
-    if ($('#dbBudget')) $('#dbBudget').onchange = () => { debtBudget = Math.max(0, num($('#dbBudget').value)); const y = $('#main').scrollTop; render(); $('#main').scrollTop = y; };
-    $$('[data-strat]').forEach((b) => (b.onclick = () => { debtStrategy = b.dataset.strat; const y = $('#main').scrollTop; render(); $('#main').scrollTop = y; }));
+    $$('[data-gname], [data-gamt]').forEach((el) => (el.onkeydown = (e) => { if (e.key === 'Enter') { const k = el.dataset.gname || el.dataset.gamt; $(`[data-gadd="${k}"]`).click(); } }));
+    $$('[data-gdel]').forEach((b) => (b.onclick = async () => {
+      const g = state.goals.find((x) => x.id === b.dataset.gdel); if (!g) return;
+      if (!(await confirmBox('Remove?', `Remove “${g.name}”? ${g.kind === 'debt' ? 'Payments you made stay in History.' : 'Your savings stay where they are.'}`, 'Remove'))) return;
+      state.goals = state.goals.filter((x) => x.id !== g.id); state.deleted[g.id] = Date.now();
+      await persist(); render();
+    }));
+    $$('[data-gpay]').forEach((b) => (b.onclick = () => {
+      const G = L.goalsProgress(state); const d = G.debts.find((x) => x.id === b.dataset.gpay); if (!d) return;
+      const saveSec = state.sections.find((x) => x.type === 'save') || state.sections.find((x) => x.type === 'invest') || state.sections[0];
+      const def = saveSec.id + '|' + saveSec.categories[0].id;
+      modal(`<h2>Pay ${esc(d.name)}</h2><p class="muted small">${m(d.left)} left to pay.</p>
+        <label class="f">How much?<div class="money-input" data-sym="${sym()}"><input id="gpAmt" type="text" inputmode="decimal" autocomplete="off" value="${Math.min(d.left, Math.max(0, G.pool)) || ''}"></div></label>
+        <label class="f mt">Take it from<select id="gpFrom">${categoryOptions(def)}</select></label>
+        <label class="f mt">Paid with<select id="gpWallet">${walletOptions()}</select></label>
+        <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" data-ok>Pay</button></div>`, (el, close) => {
+        $('[data-x]', el).onclick = close;
+        $('[data-ok]', el).onclick = async () => {
+          const amount = num($('#gpAmt', el).value); if (!(amount > 0)) return toast('Type the amount.', true);
+          const [sectionId, categoryId] = $('#gpFrom', el).value.split('|'); const w = $('#gpWallet', el).value;
+          state.transactions.push({ id: L.uid('tx'), createdAt: Date.now(), by: whoAmI(), date: today(), sectionId, categoryId, amount, walletId: w, method: walletName(w), note: 'Paid: ' + d.name, debtId: d.id });
+          await persist(); close(); toast(`${m(amount)} paid towards ${d.name}.`); render();
+        };
+      });
+    }));
   }
 
   function bindReports() {
