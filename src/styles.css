@@ -883,3 +883,28 @@ p.plan-how { display: block !important; background: none; border: 0; padding: 0;
   .sp-line { grid-template-columns: 12px minmax(0, 1fr) 78px 30px; gap: 8px; }
   .sp-item .sp-settings { padding-left: 0; }
 }
+
+/* ================= v1.8: compact Settings ================= */
+.set-page { max-width: 620px; margin: 0 auto; }
+.set-main h1 { margin-bottom: 14px; }
+.set-profile { width: 100%; display: grid; grid-template-columns: 48px 1fr auto; gap: 14px; align-items: center; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; cursor: pointer; color: var(--text); margin-bottom: 18px; }
+.avatar.big { width: 48px; height: 48px; font-size: 20px; margin: 0; border: 0; }
+.set-pname { display: flex; flex-direction: column; min-width: 0; } .set-pname b { font-size: 17px; } .set-pname small { color: var(--muted); font-size: 13px; }
+.set-group { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 16px; }
+.set-row { width: 100%; display: grid; grid-template-columns: 30px 1fr auto 14px; gap: 12px; align-items: center; padding: 13px 16px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); text-align: left; font-size: 15px; cursor: pointer; }
+.set-group > .set-row:first-child { border-top: 0; }
+.set-row:hover:not(.static) { background: var(--panel2); }
+.set-row.static { cursor: default; grid-template-columns: 30px 1fr auto; }
+.set-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--panel2); font-size: 14px; color: var(--muted); }
+.set-label { font-weight: 600; } .set-val { color: var(--muted); font-size: 14px; } .set-chev { color: var(--muted); font-size: 20px; line-height: 1; }
+.set-themes { display: flex; gap: 8px; }
+.set-themes .sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+.set-themes .sw.active { border-color: var(--accent-ink); box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent-ink); }
+.set-foot { text-align: center; font-size: 13px; color: var(--muted); }
+.set-foot a { color: var(--muted) !important; }
+.set-back { padding: 4px 0 !important; font-size: 15px !important; }
+.set-pane h1 { margin: 6px 0 14px; }
+.set-pane .card { margin-bottom: 14px; }
+.set-pane .card > h2:first-child { display: none; }
+.set-pane .account-card .row.between > h2 { display: none; }
+@media (max-width: 760px) { .set-themes { gap: 6px; } .set-themes .sw { width: 24px; height: 24px; } }

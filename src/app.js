@@ -22,6 +22,7 @@
   let lastIncomeId = null;
   let aiBusy = false;
   let historyFilter = 'all';
+  let settingsPane = null;    // which Settings sub-page is open (null = the main list)
   let historyMonth = null;     // 'YYYY-MM' shown on the History page
   let historySearch = '';
   let spendTab = 'spend';
@@ -539,8 +540,36 @@
       const s = state.settings;
       const acc = root.account, meta = root.meta[root.active];
       const shared = Object.keys(root.books).filter((k) => k !== 'local');
-      return `<h1>Settings</h1><p class="sub">${acc ? 'Saved on this device and synced to your account.' : 'Everything is stored only on this device.'}</p>
-        <div class="card account-card"><div class="row between wrap"><h2 style="margin:0">Account & sync</h2>${acc ? `<span class="muted small">Signed in as <b>${esc(acc.username)}</b> · <a href="#" id="accOut">Log out</a></span>` : ''}</div>
+      const P = settingsPane;
+      const pane = (k, title, html) => `<div class="set-pane ${P === k ? '' : 'hidden'}"><button class="link set-back" data-pane="">‹ Settings</button><h1>${title}</h1>${html}</div>`;
+      const row = (k, ico, label, val) => `<button class="set-row" data-pane="${k}"><span class="set-ico">${ico}</span><span class="set-label">${label}</span><span class="set-val">${val || ''}</span><span class="set-chev">›</span></button>`;
+      const who = s.userName || (acc ? nice(acc.username) : 'You');
+      return `<div class="set-page">
+        <div class="set-main ${P ? 'hidden' : ''}">
+          <h1>Settings</h1>
+          <button class="set-profile" data-pane="account">
+            <span class="avatar big">${esc(who.charAt(0).toUpperCase())}</span>
+            <span class="set-pname"><b>${esc(who)}</b><small>${acc ? `${esc(acc.username)}${meta.remoteId ? ' · ✓ Synced' : ''}` : 'Not signed in · tap to sign in'}</small></span>
+            <span class="set-chev">›</span>
+          </button>
+          <div class="set-group">
+            <div class="set-row static"><span class="set-ico">🎨</span><span class="set-label">Theme</span>
+              <span class="set-themes">${[['cream', 'Cream'], ['light', 'White'], ['black', 'Black'], ['navy', 'Navy'], ['pink', 'Pink']].map(([k, l]) => `<button class="sw sw-${k} ${s.theme === k ? 'active' : ''}" data-theme-pick="${k}" title="${l}" aria-label="${l}"></button>`).join('')}</span></div>
+            ${row('general', '$', 'Name & currency', esc(s.currency))}
+            ${row('wallets', '👛', 'Wallets', s.wallets.length)}
+          </div>
+          <div class="set-group">
+            ${row('ai', '✦', 'AI advisor', s.aiEnabled ? 'On' : 'Off')}
+            ${row('lock', '🔒', 'App lock', s.pinHash ? 'On' : 'Off')}
+            ${row('account', '👥', 'Account & sharing', acc ? '' : 'Sign in')}
+          </div>
+          <div class="set-group">
+            ${row('backup', '⇩', 'Backup', '')}
+            ${row('about', 'ⓘ', 'About & updates', 'v<span class="verText2"></span>')}
+          </div>
+          <p class="set-foot"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy</a> · <a href="${TERMS_URL}" target="_blank" rel="noopener">Terms</a> · <a href="mailto:${CONTACT}">Contact</a></p>
+        </div>
+        ${pane('account', 'Account & sharing', `        <div class="card account-card"><div class="row between wrap"><h2 style="margin:0">Account & sync</h2>${acc ? `<span class="muted small">Signed in as <b>${esc(acc.username)}</b> · <a href="#" id="accOut">Log out</a></span>` : ''}</div>
           ${!apiBase ? '<p class="muted small">The online service isn’t reachable right now. Check your internet connection.</p>' : !acc ? `
             <p class="muted small">Create a free account to sync this budget between your phone and computer, share a budget with someone, and get more daily AI requests.</p>
             <div class="form-grid acc-form"><label class="f">Username<input id="accUser" autocomplete="username" placeholder="e.g. leon"></label><label class="f">Password<input id="accPass" type="password" autocomplete="current-password" placeholder="8+ characters"></label></div>
@@ -562,50 +591,52 @@
             ${Object.keys(root.books).length > 1 ? `<div class="mt-s small muted">Switch between budgets from the menu at the top of the sidebar.</div>` : ''}
             ${acc.hasRecovery === false ? `<div class="warn-box mt"><b>⚠ No recovery code yet.</b> If you forget your password you'd lose access. <button class="btn sm" id="secRecovery2">Create one now</button></div>` : ''}`}
         </div>
-        <div class="settings-cols">
-          <div class="card"><h2>General</h2>
+            ${acc ? `<div class="card"><h2>Account security</h2>
+              <p class="muted small" style="margin-top:0">Signed in as <b>${esc(acc.username)}</b>.</p>
+              <div class="row wrap"><button class="btn" id="secPass">Change password</button><button class="btn" id="secRecovery">New recovery code</button></div>
+              <button class="btn ghost danger mt" id="secDelete">Delete my account…</button>
+            </div>` : ''}
+`)}
+        ${pane('general', 'Name & currency', `          <div class="card"><h2>General</h2>
               <div class="form-grid">
                 <label class="f full">Your name (the advisor uses it)<input id="sName" value="${esc(s.userName || '')}" placeholder="Optional"></label>
                 <label class="f">Currency code<input id="sCur" value="${esc(s.currency)}"></label>
                 <label class="f">Currency symbol<input id="sSym" value="${esc(s.currencySymbol)}"></label>
                 <label class="f full">Lebanese lira rate (LBP per $1)<input id="sRate" type="text" inputmode="numeric" autocomplete="off" value="${s.lbpRate}"></label>
               </div>
-              <button class="btn primary mt" id="sSave">Save settings</button>
+              <button class="btn primary mt" id="sSave">Save</button>
           </div>
-          <div class="card"><h2>AI advisor</h2>
+`)}
+        ${pane('ai', 'AI advisor', `          <div class="card"><h2>AI advisor</h2>
             <label class="row small"><input type="checkbox" id="sAi" ${s.aiEnabled ? 'checked' : ''}> Enable AI advisor</label>
             <label class="row small mt-s"><input type="checkbox" id="sAuto" ${s.autoAdviceOnIncome ? 'checked' : ''}> Give advice automatically every time I log income</label>
             <p class="small muted">The AI is built in — no key needed (${root.account ? '30' : '10'} requests a day${root.account ? '' : '; 30 with a free account'}).</p>
             <details><summary class="small">Advanced: use my own Anthropic API key</summary>
             <label class="f mt">Anthropic API key (optional)<input id="sKey" type="password" value="${esc(s.apiKey)}" placeholder="Leave empty to use the built-in AI"></label>
-            <div class="small muted mt-s">With your own key there's no daily limit; you pay Anthropic directly. It stays on this device.</div></details>
-            <label class="f mt">Model<input id="sModel" value="${esc(s.model)}"></label>
+            <div class="small muted mt-s">With your own key there's no daily limit; you pay Anthropic directly. It stays on this device.</div>
+            <label class="f mt">Model<input id="sModel" value="${esc(s.model)}"></label></details>
             <label class="f mt">About me (the advisor uses this for context)<textarea id="sAbout" rows="4" placeholder="e.g. saving for a wedding next summer, paying off a car loan">${esc(s.aboutMe)}</textarea></label>
-            <p class="small muted" style="margin-bottom:0">AI settings are saved with <b>Save settings</b>.</p>
+            <button class="btn primary mt" id="sSave2">Save</button>
           </div>
-            <div class="card"><h2>Theme</h2>
-              <div class="themes">${[['cream', 'Cream'], ['light', 'White'], ['black', 'Black'], ['navy', 'Navy'], ['pink', 'Pink']].map(([k, l]) => `<button class="theme-swatch ${s.theme === k ? 'active' : ''}" data-theme-pick="${k}"><span class="sw sw-${k}"></span>${l}</button>`).join('')}</div>
-            </div>
-            <div class="card"><h2>Wallets</h2>
+`)}
+        ${pane('wallets', 'Wallets', `            <div class="card"><h2>Wallets</h2>
               <p class="muted small" style="margin-top:0">Where your money physically is — cash, cards, bank. Starting balance = what was in it before you started using the app.</p>
               ${s.wallets.map((w, i) => `<div class="wallet-edit"><input value="${esc(w.name)}" data-wname="${i}" placeholder="Wallet name"><div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" step="0.01" value="${w.opening || 0}" data-wopen="${i}" title="Starting balance"></div><button class="icon-btn" data-wdel="${i}" title="Delete wallet">✕</button></div>`).join('')}
               <div class="row mt-s"><button class="btn sm" id="wAdd">＋ Add wallet</button><button class="btn sm primary" id="wSave">Save wallets</button></div>
             </div>
-            <div class="card"><h2>App lock</h2>
+`)}
+        ${pane('lock', 'App lock', `            <div class="card"><h2>App lock</h2>
               <p class="muted small" style="margin-top:0">${s.pinHash ? 'A PIN is required when the app opens.' : 'Ask for a 4-digit PIN every time the app opens.'}</p>
               <div class="row">${s.pinHash ? '<button class="btn" id="pinChange">Change PIN</button><button class="btn ghost danger" id="pinOff">Turn off</button>' : '<button class="btn" id="pinOn">Set a PIN</button>'}</div>
             </div>
-            <div class="card"><h2>Backup</h2>
+`)}
+        ${pane('backup', 'Backup', `            <div class="card"><h2>Backup</h2>
               <p class="muted small" style="margin-top:0">${root.account ? 'Your budget is saved on this device and synced to your account.' : 'Your data is stored only on this device and survives updates.'} Export a backup now and then anyway.</p>
               <div class="row wrap"><button class="btn" id="bExport">Export backup</button><button class="btn" id="bImport">Import backup</button><button class="btn ghost" id="bFolder">Open data folder</button></div>
               <button class="btn danger ghost mt" id="bReset">Reset everything…</button>
             </div>
-            ${acc ? `<div class="card"><h2>Account security</h2>
-              <p class="muted small" style="margin-top:0">Signed in as <b>${esc(acc.username)}</b>.</p>
-              <div class="row wrap"><button class="btn" id="secPass">Change password</button><button class="btn" id="secRecovery">New recovery code</button></div>
-              <button class="btn ghost danger mt" id="secDelete">Delete my account…</button>
-            </div>` : ''}
-            <div class="card"><h2>About & legal</h2>
+`)}
+        ${pane('about', 'About & updates', `            <div class="card"><h2>About & legal</h2>
               <p class="muted small" style="margin-top:0">Leon's Ledger v<span class="verText2"></span>. AI answers are general guidance, not professional financial advice.</p>
               <div class="row wrap"><a class="btn" href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy Policy</a><a class="btn" href="${TERMS_URL}" target="_blank" rel="noopener">Terms of Use</a><a class="btn ghost" href="mailto:${CONTACT}">Contact</a></div>
             </div>
@@ -613,7 +644,8 @@
               <p class="muted small" style="margin-top:0" id="updText">Version <span id="verText"></span>. ${api.platform === 'web' ? 'The app updates itself automatically whenever you open it online.' : 'The app checks for updates automatically on launch.'}</p>
               <button class="btn" id="uCheck">Check for updates</button>
             </div>
-        </div>`;
+`)}
+      </div>`;
     }
   };
 
@@ -1018,6 +1050,7 @@
   }
 
   function go(p) {
+    if (p !== 'settings' || page !== 'settings') settingsPane = null;
     if (page === 'plan' && p !== 'plan') { draftPlan = null; planEditing = false; }
     if (p !== 'spend') lastPaymentMsg = null;
     if (p !== 'income') lastIncomeId = null;
@@ -1347,6 +1380,8 @@
       await persist(); toast('Reset done.'); render();
     };
     $('#uCheck').onclick = () => { manualUpdateCheck = true; api.checkUpdates(); };
+    $$('[data-pane]').forEach((b) => (b.onclick = () => { settingsPane = b.dataset.pane || null; render(); $('#main').scrollTop = 0; }));
+    if ($('#sSave2')) $('#sSave2').onclick = () => $('#sSave').click();
     bindAccount();
     $$('[data-theme-pick]').forEach((b) => (b.onclick = async () => { state.settings.theme = b.dataset.themePick; state.settings.themePicked = true; applyTheme(); await persist(); render(); }));
     const readWallets = () => state.settings.wallets.map((w, i) => Object.assign({}, w, { name: ($(`[data-wname="${i}"]`).value || '').trim() || w.name, opening: num($(`[data-wopen="${i}"]`).value) }));
