@@ -22,7 +22,8 @@
   let lastIncomeId = null;
   let aiBusy = false;
   let historyFilter = 'all';
-  let settingsPane = null;    // which Settings sub-page is open (null = the main list)
+  let settingsPane = null;
+  let goalsReorder = false;   // Goals page: drag-to-reorder mode    // which Settings sub-page is open (null = the main list)
   let historyMonth = null;     // 'YYYY-MM' shown on the History page
   let historySearch = '';
   let spendTab = 'spend';
@@ -402,8 +403,10 @@
     goals() {
       const G = L.goalsProgress(state);
       const months = (n) => n == null ? 'Add money to Savings to start' : n === 0 ? '✓ Reached' : `About ${n} month${n === 1 ? '' : 's'} to go`;
-      const item = (g) => `<div class="gd-item" style="--c:var(--good)">
-          <div class="gd-top"><b>${esc(g.name)}</b><button class="icon-btn gd-del" data-gdel="${g.id}" title="Remove">✕</button></div>
+      const nG = G.goals.length;
+      const item = (g, i) => `<div class="gd-item" style="--c:var(--good)">
+          <div class="gd-top">${g.kind === 'goal' && nG > 1 ? `<span class="gd-rank">${i + 1}</span>` : ''}<b>${esc(g.name)}</b>
+            <button class="icon-btn gd-del" data-gdel="${g.id}" title="Remove">✕</button></div>
           <div class="gd-nums">${g.kind === 'debt' ? `<b>${m(g.left)}</b> <span>left to pay of ${m(g.target)}</span>` : `<b>${m(g.saved)}</b> <span>of ${m(g.target)}</span>`}</div>
           <div class="bar gd-bar"><i style="width:${g.pct}%"></i></div>
           <div class="gd-foot">${g.kind === 'debt' ? (g.left > 0 ? `<span class="muted small">${m(g.paid)} paid so far</span><button class="btn sm primary" data-gpay="${g.id}">Pay</button>` : '<b class="good">✓ Paid off</b>') : `<span class="muted small">${months(g.months)}</span>`}</div>
@@ -413,10 +416,12 @@
           <div class="money-input" data-sym="${sym()}"><input type="text" inputmode="decimal" autocomplete="off" placeholder="Amount" data-gamt="${kind}"></div>
           <button class="btn primary" data-gadd="${kind}">Add</button></div>`;
       return `<div class="gd-page"><h1>Goals & debts</h1>
-        <div class="card gd-pool"><span>🏦</span><div><small>In your Savings</small><b>${m(G.pool)}</b></div><p class="muted small">Goals fill up from your Savings, top one first. Debts are paid from Savings too.</p></div>
-        <h2 class="gd-h">🎯 Saving for</h2>
-        ${G.goals.map(item).join('') || '<p class="muted small gd-empty">Nothing yet. Add what you want to save for below.</p>'}
-        ${addForm('goal', 'What are you saving for?', 'What for? e.g. Car, Wedding')}
+        <div class="card gd-pool"><span>🏦</span><div><small>In your Savings</small><b>${m(G.pool)}</b></div><p class="muted small">Goals fill up from your Savings in order: <b>#1 first</b>, then #2, and so on. Tap <b>Change order</b> to move them. Debts are paid from Savings too.</p></div>
+        <div class="gd-h row between"><h2>🎯 Saving for</h2>${nG > 1 ? (goalsReorder ? '<button class="btn sm primary" id="gOrderDone">✓ Done</button>' : '<button class="btn sm" id="gOrder">↕ Change order</button>') : ''}</div>
+        ${goalsReorder ? `<p class="muted small gd-empty">Hold <b>≡</b> and drag a goal up or down. The top one fills first.</p>
+          <div class="gd-sort" id="gSort">${G.goals.map((g, i) => `<div class="gd-srow" data-sid="${g.id}"><span class="gd-rank">${i + 1}</span><b>${esc(g.name)}</b><span class="muted small">${m(g.target)}</span><span class="gd-handle" title="Drag">≡</span></div>`).join('')}</div>`
+        : `${G.goals.map(item).join('') || '<p class="muted small gd-empty">Nothing yet. Add what you want to save for below.</p>'}
+        ${addForm('goal', 'What are you saving for?', 'What for? e.g. Car, Wedding')}`}
         <h2 class="gd-h">💳 Debts to close</h2>
         ${G.debts.map(item).join('') || '<p class="muted small gd-empty">No debts. Add one below if you owe money.</p>'}
         ${addForm('debt', 'What do you owe?', 'What do you owe? e.g. Credit card')}
@@ -1003,6 +1008,7 @@
 
   function go(p) {
     if (p !== 'settings' || page !== 'settings') settingsPane = null;
+    goalsReorder = false;
     if (page === 'plan' && p !== 'plan') { draftPlan = null; planEditing = false; }
     if (p !== 'spend') lastPaymentMsg = null;
     if (p !== 'income') lastIncomeId = null;
@@ -1576,10 +1582,35 @@
       const kind = b.dataset.gadd; const name = $(`[data-gname="${kind}"]`).value.trim(); const target = num($(`[data-gamt="${kind}"]`).value);
       if (!name) return toast(kind === 'debt' ? 'Write what you owe.' : 'Write what you are saving for.', true);
       if (!(target > 0)) return toast('Type the amount.', true);
-      state.goals.push({ id: L.uid('g'), kind, name, target, createdAt: Date.now(), updatedAt: Date.now() });
+      const order = kind === 'goal' ? L.goalsProgress(state).goals.length : undefined;
+      state.goals.push({ id: L.uid('g'), kind, name, target, order, createdAt: Date.now(), updatedAt: Date.now() });
       await persist(); toast(kind === 'debt' ? 'Debt added.' : 'Goal added.'); render();
     }));
     $$('[data-gname], [data-gamt]').forEach((el) => (el.onkeydown = (e) => { if (e.key === 'Enter') { const k = el.dataset.gname || el.dataset.gamt; $(`[data-gadd="${k}"]`).click(); } }));
+    if ($('#gOrder')) $('#gOrder').onclick = () => { goalsReorder = true; render(); };
+    if ($('#gOrderDone')) $('#gOrderDone').onclick = async () => {
+      $$('#gSort .gd-srow').forEach((row, k) => { const g = state.goals.find((x) => x.id === row.dataset.sid); if (g) { g.order = k; g.updatedAt = Date.now(); } });
+      goalsReorder = false; await persist(); toast('Order saved.'); render();
+    };
+    // drag to reorder (mouse and touch), only by the ≡ handle and only in "Change order" mode
+    const box = $('#gSort');
+    if (box) $$('.gd-handle', box).forEach((h) => h.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const row = h.closest('.gd-srow'); const startY = e.clientY; const rows = () => $$('.gd-srow', box);
+      const hgt = row.getBoundingClientRect().height + 8;
+      row.classList.add('dragging'); h.setPointerCapture(e.pointerId);
+      let lastY = startY;
+      const moveTo = (ev) => {
+        const dy = ev.clientY - startY; row.style.transform = `translateY(${dy}px)`;
+        const list = rows(); const i = list.indexOf(row);
+        if (ev.clientY - lastY > hgt / 2 && i < list.length - 1) { box.insertBefore(list[i + 1], row); lastY += hgt; }
+        else if (lastY - ev.clientY > hgt / 2 && i > 0) { box.insertBefore(row, list[i - 1]); lastY -= hgt; }
+        row.style.transform = `translateY(${ev.clientY - lastY}px)`;
+        rows().forEach((r, k) => { $('.gd-rank', r).textContent = k + 1; });
+      };
+      const end = () => { row.classList.remove('dragging'); row.style.transform = ''; h.removeEventListener('pointermove', moveTo); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end); };
+      h.addEventListener('pointermove', moveTo); h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    }));
     $$('[data-gdel]').forEach((b) => (b.onclick = async () => {
       const g = state.goals.find((x) => x.id === b.dataset.gdel); if (!g) return;
       if (!(await confirmBox('Remove?', `Remove “${g.name}”? ${g.kind === 'debt' ? 'Payments you made stay in History.' : 'Your savings stay where they are.'}`, 'Remove'))) return;
