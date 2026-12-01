@@ -962,3 +962,10 @@ p.plan-how { display: block !important; background: none; border: 0; padding: 0;
 .gd-srow.dragging { position: relative; z-index: 5; box-shadow: 0 14px 34px var(--shadow); transition: none; border-color: var(--accent-ink); }
 .gd-handle { width: 44px; height: 40px; display: grid; place-items: center; font-size: 22px; color: var(--muted); cursor: grab; touch-action: none; border-radius: 10px; }
 .gd-handle:active { cursor: grabbing; background: var(--panel2); }
+/* v2.0.2: clear way back from a Settings page */
+.set-pane-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 6px 0 12px; background: var(--bg); }
+.set-pane-head h1 { margin: 0 !important; font-size: 24px; }
+.set-back-btn { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 22px; font-weight: 700; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px var(--shadow); }
+.set-back-btn:hover { background: var(--panel2); }
+.set-back-bottom { width: 100%; justify-content: center; padding: 14px; margin-top: 6px; font-weight: 700; }
+.btn.primary.danger-fill { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
