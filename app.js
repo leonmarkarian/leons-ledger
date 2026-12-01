@@ -163,7 +163,7 @@
   function confirmBox(title, text, okLabel) {
     return new Promise((resolve) => {
       modal(`<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p>
-        <div class="row" style="justify-content:flex-end;margin-top:20px"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" data-ok>${esc(okLabel || 'Confirm')}</button></div>`,
+        <div class="row" style="justify-content:flex-end;margin-top:20px"><button class="btn ghost" data-x>Cancel</button><button class="btn primary ${/delete|reset|remove/i.test(okLabel || '') ? 'danger-fill' : ''}" data-ok>${esc(okLabel || 'Confirm')}</button></div>`,
       (el, close) => {
         $('[data-x]', el).onclick = () => { close(); resolve(false); };
         $('[data-ok]', el).onclick = () => { close(); resolve(true); };
@@ -521,7 +521,10 @@
       const acc = root.account, meta = root.meta[root.active];
       const shared = Object.keys(root.books).filter((k) => k !== 'local');
       const P = settingsPane;
-      const pane = (k, title, html) => `<div class="set-pane ${P === k ? '' : 'hidden'}"><button class="link set-back" data-pane="">‹ Settings</button><h1>${title}</h1>${html}</div>`;
+      const pane = (k, title, html) => `<div class="set-pane ${P === k ? '' : 'hidden'}">
+          <div class="set-pane-head"><button class="set-back-btn" data-pane="" aria-label="Back to Settings">←</button><h1>${title}</h1></div>
+          ${html}
+          <button class="btn set-back-bottom" data-pane="">← Back to Settings</button></div>`;
       const row = (k, ico, label, val) => `<button class="set-row" data-pane="${k}"><span class="set-ico">${ico}</span><span class="set-label">${label}</span><span class="set-val">${val || ''}</span><span class="set-chev">›</span></button>`;
       const who = s.userName || (acc ? nice(acc.username) : 'You');
       return `<div class="set-page">
@@ -1333,7 +1336,7 @@
     if (api.platform === 'web') $('#bFolder').classList.add('hidden');
     $('#bFolder').onclick = () => api.openDataFolder();
     $('#bReset').onclick = async () => {
-      if (!(await confirmBox('Reset everything?', 'This deletes all incomes, payments and your plan, and restores the default setup. Export a backup first if you might want it back. This cannot be undone.', 'Reset'))) return;
+      if (!(await confirmBox('Are you sure you want to reset everything?', 'Every transaction will be permanently deleted, along with your plan, goals and debts. This cannot be undone. Tip: download a backup first if you might want it back.', 'Yes, delete everything'))) return;
       const keep = Object.assign({}, state.settings); const old = state;
       state = L.defaultState(); L.DEVICE_KEYS.forEach((k) => { state.settings[k] = keep[k]; });
       state.deleted = Object.assign({}, old.deleted || {});
