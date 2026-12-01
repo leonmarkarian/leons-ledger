@@ -939,7 +939,7 @@ p.plan-how { display: block !important; background: none; border: 0; padding: 0;
 .gd-page { max-width: 620px; margin: 0 auto; }
 .gd-pool { display: grid; grid-template-columns: 48px 1fr; gap: 4px 14px; align-items: center; }
 .gd-pool > span { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: rgba(var(--accent-rgb), .45); }
-.gd-pool small { color: var(--muted); font-weight: 600; display: block; } .gd-pool b { font-size: 26px; }
+.gd-pool small { color: var(--muted); font-weight: 600; display: block; } .gd-pool > div b { font-size: 26px; }
 .gd-pool p { grid-column: 1 / -1; margin: 8px 0 0; }
 .gd-h { font-size: 17px; margin: 24px 0 10px; }
 .gd-item { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }
@@ -952,3 +952,13 @@ p.plan-how { display: block !important; background: none; border: 0; padding: 0;
 .gd-add input { width: 100%; }
 .gd-empty { margin: 0 2px 10px; }
 @media (max-width: 760px) { .gd-add { grid-template-columns: 1fr 1fr; } .gd-add > input { grid-column: 1 / -1; } }
+.gd-top { gap: 10px; } .gd-top b { flex: 1; }
+.gd-rank { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: var(--good); color: #fff; flex: 0 0 auto; }
+.gd-move { display: flex; gap: 2px; } .gd-move .icon-btn { width: 30px; height: 30px; font-size: 11px; color: var(--muted); }
+.gd-move .icon-btn:disabled { opacity: .2; cursor: default; }
+.gd-h.row { margin: 24px 0 10px; } .gd-h.row h2 { font-size: 17px; margin: 0; }
+.gd-sort { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.gd-srow { display: grid; grid-template-columns: 26px 1fr auto 44px; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px 10px 14px; transition: box-shadow .15s; user-select: none; }
+.gd-srow.dragging { position: relative; z-index: 5; box-shadow: 0 14px 34px var(--shadow); transition: none; border-color: var(--accent-ink); }
+.gd-handle { width: 44px; height: 40px; display: grid; place-items: center; font-size: 22px; color: var(--muted); cursor: grab; touch-action: none; border-radius: 10px; }
+.gd-handle:active { cursor: grabbing; background: var(--panel2); }

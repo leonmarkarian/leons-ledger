@@ -114,7 +114,8 @@
     const savePct = sum(state.sections.filter((x) => x.type === 'save' || x.type === 'invest'), (x) => x.percent);
     const perMonth = round2(avgMonthlyIncome(state, 3) * savePct / 100);
     let left = pool, need = 0;
-    const goals = state.goals.filter((g) => g.kind === 'goal').map((g) => {
+    const ord = (g) => (g.order != null ? g.order : -1 + (g.createdAt || 0) / 1e14);
+    const goals = state.goals.filter((g) => g.kind === 'goal').sort((x, y) => ord(x) - ord(y) || String(x.id).localeCompare(String(y.id))).map((g) => {
       const saved = round2(Math.min(g.target, Math.max(0, left))); left = round2(left - saved);
       need = round2(need + (g.target - saved));
       const months = saved >= g.target ? 0 : perMonth > 0 ? Math.ceil(need / perMonth) : null;
