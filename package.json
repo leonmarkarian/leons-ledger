@@ -1,7 +1,7 @@
 {
   "name": "leons-ledger",
   "productName": "Leon's Ledger",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Personal income splitter and budget tracker with an AI advisor",
   "main": "main.js",
   "author": "Leon Markarian",

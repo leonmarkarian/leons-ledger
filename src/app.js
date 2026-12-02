@@ -193,8 +193,9 @@
 
   function applyTheme() {
     // v1.6: white & beige is the new default; switch anyone who never picked a theme themselves
-    if (!state.settings.themePicked && (!state.settings.theme || state.settings.theme === 'black')) state.settings.theme = 'cream';
-    const t = state.settings.theme || 'cream';
+    // v2.1: Classic (navy & ivory) is the default; switch anyone who never picked a theme themselves
+    if (!state.settings.themePicked && state.settings.theme !== 'classic') state.settings.theme = 'classic';
+    const t = state.settings.theme || 'classic';
     document.documentElement.dataset.theme = t;
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000');
@@ -333,37 +334,55 @@
       const wallets = L.walletBalances(state);
       const due = L.dueRecurring(state).filter((r) => !r.auto);
       const byType = (types) => L.round2(L.sum(b.sections.filter((s) => types.includes(s.type)), (s) => s.available));
-      const left = byType(['spend', 'other']); const saved = byType(['save', 'invest']); const biz = byType(['business']);
-      const owed = L.round2(L.sum(b.sections.filter((s) => s.type === 'debt').flatMap((s) => s.categories), (c) => c.progress && c.progress.kind === 'debt' ? c.progress.remaining : 0));
+      const left = byType(['spend', 'other']); const saved = byType(['save', 'invest']);
+      const G = L.goalsProgress(state); const owed = L.round2(L.sum(G.debts, (d) => d.left));
       const inWallets = L.round2(L.sum(wallets, (w) => w.balance));
       const meta = root.meta[root.active];
       const hour = new Date().getHours(); const hi = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-      const who = state.settings.userName ? `, ${esc(state.settings.userName)}` : '';
+      const who = state.settings.userName || (root.account ? nice(root.account.username) : '');
+      // spending this month vs the same days last month, and the last 7 days
+      const td = today(); const ym = td.slice(0, 7); const day = +td.slice(8, 10);
+      const pm = new Date(+td.slice(0, 4), +td.slice(5, 7) - 2, 1); const pym = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
+      const spent = (pred) => L.round2(L.sum(state.transactions.filter((t) => !t.debtId && pred(String(t.date))), (t) => t.amount));
+      const thisM = spent((d) => d.slice(0, 7) === ym); const lastM = spent((d) => d.slice(0, 7) === pym && +d.slice(8, 10) <= day);
+      const diff = L.round2(thisM - lastM);
+      const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); const k = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); return { k, l: d.toLocaleDateString('en-GB', { weekday: 'narrow' }), v: spent((x) => x.slice(0, 10) === k) }; });
+      const mx = Math.max(1, ...days.map((d) => d.v));
+      const segs = b.sections.map((sec) => ({ sec, v: Math.max(0, sec.available) })); const tot = L.sum(segs, (x) => x.v) || 1;
+      let off = 25; const R = 15.9155;
+      const donut = segs.map((x) => { const p = x.v / tot * 100; const el = p > 0 ? `<circle cx="21" cy="21" r="${R}" fill="none" stroke="${hue(x.sec.color)}" stroke-width="5.2" stroke-dasharray="${Math.max(0, p - .8)} ${100 - Math.max(0, p - .8)}" stroke-dashoffset="${off}"/>` : ''; off -= p; return el; }).join('');
       return `
         ${Object.keys(root.books).length > 1 ? `<div class="mobile-book"><select id="bookSwitch2">${Object.keys(root.books).map((k) => `<option value="${k}" ${k === root.active ? 'selected' : ''}>${esc(root.meta[k].name || 'Budget')}${root.meta[k].shared ? ' 👥' : ''}</option>`).join('')}</select></div>` : ''}
-        <div class="home-top"><p class="muted hi">${hi}${who}</p><h1>${meta.shared ? esc(meta.name) : 'Home'}</h1>
-          ${meta.shared && meta.members ? `<div class="members">${meta.members.map((u) => `<span class="avatar" title="${esc(u)}">${esc(u.charAt(0).toUpperCase())}</span>`).join('')}<span class="muted small">${meta.members.map(nice).map(esc).join(' & ')}${syncState.status === 'ok' ? ' · <span class="good">✓ Synced</span>' : ''}</span></div>` : ''}</div>
-        <div class="card hero">
-          <div class="label">Left to spend</div>
-          <div class="value ${left < 0 ? 'bad' : ''}" data-count="${left}">${m(left)}</div>
-          <div class="hero-row">
-            <div><span>Saved</span><b>${m(saved)}</b></div>
-            ${owed > 0 ? `<div><span>Still owed</span><b>${m(owed)}</b></div>` : ''}
-            <div><span>In your wallets</span><b>${m(inWallets)}</b></div>
-            ${biz ? `<div><span>Business</span><b>${m(biz)}</b></div>` : ''}
-          </div>
+        <div class="home-head">
+          <div><p class="hi">${hi}${who ? ', ' + esc(who) : ''}</p><h1>${meta.shared ? esc(meta.name) : 'Home'}</h1></div>
+          <button class="home-av" data-go="settings" title="Settings">${esc((who || 'F').charAt(0).toUpperCase())}</button>
         </div>
-        <div class="quick">
-          <button class="btn primary big-btn" data-go="income"><span>＋</span> Money in</button>
-          <button class="btn big-btn" data-go="spend" data-mode="spend"><span>−</span> Money out</button>
+        ${meta.shared && meta.members ? `<div class="members">${meta.members.map((u) => `<span class="avatar" title="${esc(u)}">${esc(u.charAt(0).toUpperCase())}</span>`).join('')}<span class="muted small">${meta.members.map(nice).map(esc).join(' & ')}${syncState.status === 'ok' ? ' · <span class="good">✓ Synced</span>' : ''}</span></div>` : ''}
+        <div class="home-grid">
+        <div class="hero2">
+          <div class="h2-top"><span class="lab">Left to spend</span><span class="lab">${new Date().toLocaleDateString('en-GB', { month: 'long' })}</span></div>
+          <div class="h2-val ${left < 0 ? 'bad' : ''}">${m(left)}</div>
+          <div class="h2-chg">${thisM || lastM ? `Spent ${m(thisM)} this month · <b class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${m(Math.abs(diff))}</b> ${diff > 0 ? 'more' : 'less'} than last month` : 'Nothing spent yet this month'}</div>
+          <div class="h2-bars">${days.map((d, i) => `<div><i class="${i === 6 ? 'on' : ''}" style="height:${Math.max(6, d.v / mx * 100)}%" title="${m(d.v)}"></i><span>${d.l}</span></div>`).join('')}</div>
+          <div class="h2-row"><div><span>Saved</span><b>${m(saved)}</b></div><div><span>Still owed</span><b>${m(owed)}</b></div><div><span>In wallets</span><b>${m(inWallets)}</b></div></div>
         </div>
-        ${due.length ? `<div class="card mt due-card"><h2>🔔 Bills due</h2>
+        <div class="home-side">
+        <div class="qa">
+          <button data-go="income"><span>＋</span>Money in</button>
+          <button data-go="spend" data-mode="spend"><span>−</span>Money out</button>
+          <button data-go="spend" data-mode="transfer"><span>⇄</span>Move</button>
+          <button data-go="advisor"><span>✦</span>Ask AI</button>
+        </div>
+        ${due.length ? `<div class="card due-card"><h2>Bills due</h2>
           ${due.map((r) => `<div class="row between due-row"><div><b>${esc(r.name)}</b> <span class="muted small">${m(r.amount)} · due the ${ord(r.day)}</span></div><button class="btn sm primary" data-paydue="${r.id}">Mark paid</button></div>`).join('')}
         </div>` : ''}
-        <div class="card mt"><div class="row between"><h2>Your buckets</h2><button class="btn sm ghost" data-go="plan">Plan</button></div>
-          <div class="bk-list">${b.sections.map((sec) => bucketRow(sec)).join('')}</div>
+        <div class="card bk-card"><div class="row between"><h2>Buckets</h2><button class="link" data-go="plan">Plan ›</button></div>
+          <div class="bk-donut"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="${R}" fill="none" stroke="var(--line)" stroke-width="5.2"/>${donut}</svg>
+            <div class="bk-legend">${b.sections.map((sec) => `<div style="--c:${hue(sec.color)}"><i></i><span>${esc(sec.name)}<small>${sec.available < 0 ? 'over' : sec.type === 'save' || sec.type === 'invest' ? 'saved' : sec.type === 'debt' ? 'to pay' : 'left'}</small></span><b class="${sec.available < 0 ? 'bad' : ''}">${sec.available < 0 ? '−' + m(-sec.available) : m(sec.available)}</b></div>`).join('')}</div></div>
         </div>
-        <div class="card mt"><div class="row between"><h2>Recent</h2><button class="btn sm ghost" data-go="history">See all</button></div>
+        </div>
+        </div>
+        <div class="card mt"><div class="row between"><h2>Recent</h2><button class="link" data-go="history">See all ›</button></div>
           ${recent.length ? activityList(recent, false) : '<div class="empty">Nothing yet. Tap <b>Money in</b> when you get paid.</div>'}</div>`;
     },
 
@@ -537,7 +556,7 @@
           </button>
           <div class="set-group">
             <div class="set-row static"><span class="set-ico">🎨</span><span class="set-label">Theme</span>
-              <span class="set-themes">${[['cream', 'Cream'], ['light', 'White'], ['black', 'Black'], ['navy', 'Navy'], ['pink', 'Pink']].map(([k, l]) => `<button class="sw sw-${k} ${s.theme === k ? 'active' : ''}" data-theme-pick="${k}" title="${l}" aria-label="${l}"></button>`).join('')}</span></div>
+              <span class="set-themes">${[['classic', 'Classic'], ['cream', 'Cream'], ['light', 'White'], ['black', 'Black'], ['navy', 'Navy']].map(([k, l]) => `<button class="sw sw-${k} ${s.theme === k ? 'active' : ''}" data-theme-pick="${k}" title="${l}" aria-label="${l}"></button>`).join('')}</span></div>
             ${row('general', '$', 'Name & currency', esc(s.currency))}
             ${row('wallets', '👛', 'Wallets', s.wallets.length)}
           </div>
@@ -636,7 +655,7 @@
   const PURPOSE = { spend: 'money you use day to day', save: 'kept for your goals', debt: 'goes to what you owe', invest: 'put to work', business: 'kept apart for your business', other: 'for anything else' };
   const pctTxt = (x) => `${L.round2(x)}%`;
   function planBar(sections) {
-    return `<div class="split-bar big">${sections.map((s) => `<i style="width:${Number(s.percent) || 0}%;background:${s.color}" title="${esc(s.name)} ${s.percent}%">${(Number(s.percent) || 0) >= 9 ? `<span>${L.round2(s.percent)}%</span>` : ''}</i>`).join('')}</div>`;
+    return `<div class="split-bar big">${sections.map((s) => `<i style="width:${Number(s.percent) || 0}%;background:${hue(s.color)}" title="${esc(s.name)} ${s.percent}%">${(Number(s.percent) || 0) >= 9 ? `<span>${L.round2(s.percent)}%</span>` : ''}</i>`).join('')}</div>`;
   }
   function catChips(sec, c) {
     const out = [];
@@ -654,7 +673,7 @@
       <div class="card plan-ov">
         ${planBar(secs)}
         <div class="ov-list">${secs.map((sec, si) => `
-          <div class="ov-sec" style="--c:${sec.color}">
+          <div class="ov-sec" style="--c:${hue(sec.color)}">
             <div class="ov-head"><span class="dot"></span>
               <div class="ov-name"><b>${esc(sec.name)}</b><span class="ov-chips">${catChips(sec, sec.categories[0])}</span></div>
               <div class="ov-amt"><b>${pctTxt(sec.percent)}</b></div></div>
@@ -713,7 +732,7 @@
       ${draftPlan.map((sec, si) => {
         const bk = 'sec|' + sec.id; const open = planOpen.has(bk);
         const extra = sec.type === 'save' || sec.type === 'invest' || sec.type === 'debt';
-        return `<div class="sp-item ${open ? 'open' : ''}" style="--c:${sec.color}" data-openable>
+        return `<div class="sp-item ${open ? 'open' : ''}" style="--c:${hue(sec.color)}" data-openable>
           <div class="sp-line">
             <span class="dot"></span>
             <input class="sp-name-in" value="${esc(sec.name)}" data-s="${si}" data-k="name" placeholder="Name" aria-label="Name">
@@ -733,6 +752,9 @@
       <button class="btn add-bucket" id="planAddSec">＋ Add</button>`;
   }
 
+  // In the Classic theme the bright bucket colours are swapped for deeper, bank-like tones.
+  const CLASSIC = { '#7c9cff': '#2B4C7E', '#5fd3a7': '#55806B', '#f2b45b': '#B08D57', '#f07a8a': '#8E4B4B', '#b48cf2': '#5F5A80', '#5cc6e8': '#3F6E7E', '#e8d35c': '#9C8A4E', '#9aa5b8': '#76808F', '#ff4d8d': '#8E4B4B', '#3ddc97': '#55806B' };
+  const hue = (c) => ((state.settings.theme || 'classic') === 'classic' && CLASSIC[String(c).toLowerCase()]) || c;
   // ---------------- Page fragments ----------------
   function bucketRow(sec) {
     const kept = sec.type === 'save' || sec.type === 'invest';
@@ -752,7 +774,7 @@
     const c0 = cats[0]; let line = '';
     if (c0 && c0.progress && c0.progress.kind === 'debt') line = `${m(c0.progress.remaining)} still owed`;
     else if (c0 && c0.progress) line = `${Math.round(c0.progress.pct)}% of ${m(c0.progress.target)} goal`;
-    return `<div class="bk flat" style="--c:${sec.color}"><div class="bk-sum">
+    return `<div class="bk flat" style="--c:${hue(sec.color)}"><div class="bk-sum">
         <span class="dot"></span><span class="bk-name">${esc(sec.name)}${line ? `<small class="muted">${line}</small>` : ''}</span>
         <span class="bk-amt ${sec.available < 0 ? 'bad' : ''}"><b>${amt}</b><small>${word}</small></span>
         <span class="bar ${cls}"><i style="width:${pct}%"></i></span></div></div>`;
@@ -761,7 +783,7 @@
     const type = L.SECTION_TYPES[s.type];
     const kept = s.type === 'save' || s.type === 'invest';
     const head = s.available < 0 ? `<span class="bad">Over by ${m(-s.available)}</span>` : m(s.available);
-    return `<div class="card section-card" style="--c:${s.color}">
+    return `<div class="card section-card" style="--c:${hue(s.color)}">
       <div class="section-head"><div><div class="name">${esc(s.name)}</div><div class="muted small">${L.round2(s.percent)}% of each paycheck · ${type.label}</div></div>
         <div class="sec-total"><b>${head}</b><span class="muted small">${s.available < 0 ? 'overspent' : kept ? 'saved' : 'available'}</span></div></div>
       ${s.categories.map((c) => {
@@ -847,7 +869,7 @@
     const bal = L.balances(state);
     return `<div class="bk-pick">${first ? `<button type="button" class="bk-tile all ${selected === '' ? 'on' : ''}" data-${attr}=""><span class="dot"></span><b>${first[0]}</b><small>${first[1]}</small></button>` : ''}${state.sections.map((sec) => {
       const c = sec.categories[0]; const v = sec.id + '|' + c.id; const b = bal.get(sec.id, c.id); const av = b ? b.available : 0;
-      return `<button type="button" class="bk-tile ${v === selected ? 'on' : ''}" style="--c:${sec.color}" data-${attr}="${v}"><span class="dot"></span><b>${esc(sec.name)}</b><small class="${av < 0 ? 'bad' : ''}">${av < 0 ? '−' + m(-av) : m(av)}</small></button>`;
+      return `<button type="button" class="bk-tile ${v === selected ? 'on' : ''}" style="--c:${hue(sec.color)}" data-${attr}="${v}"><span class="dot"></span><b>${esc(sec.name)}</b><small class="${av < 0 ? 'bad' : ''}">${av < 0 ? '−' + m(-av) : m(av)}</small></button>`;
     }).join('')}</div>`;
   }
   let incomeInto = '';   // '' = split by plan, otherwise 'sectionId|categoryId'
@@ -864,7 +886,7 @@
     if (!(amount > 0)) return '<p class="muted small" style="margin:0">Type an amount to see where it goes.</p>';
     const split = L.splitIncome(amount, state.sections, overrides);
     const parts = state.sections.map((sec, i) => ({ sec, a: split.sectionAmounts[i].amount })).filter((x) => x.a > 0);
-    return `<div class="pv-line">${parts.map((x) => `<span style="--c:${x.sec.color}"><i></i>${esc(x.sec.name)} <b>+${m(x.a)}</b></span>`).join('')}</div>`;
+    return `<div class="pv-line">${parts.map((x) => `<span style="--c:${hue(x.sec.color)}"><i></i>${esc(x.sec.name)} <b>+${m(x.a)}</b></span>`).join('')}</div>`;
   }
 
   function lastIncomeAdviceHtml() {
@@ -962,7 +984,7 @@
   // ---------------- Phone navigation: bottom bar + sheets ----------------
   const MORE_PAGES = ['goals', 'plan', 'history', 'settings', 'income', 'spend'];
   function updateMobileBar() {
-    $$('[data-mtab]').forEach((b) => b.classList.toggle('active', b.dataset.mtab === page || (b.dataset.mtab === 'more' && ['goals', 'plan', 'history', 'settings'].includes(page))));
+    $$('[data-mtab]').forEach((b) => b.classList.toggle('active', b.dataset.mtab === page || (b.dataset.mtab === 'more' && ['advisor', 'reports', 'settings'].includes(page)) || (b.dataset.mtab === 'history' && page === 'reports' && false)));
   }
   function sheet(title, items, extra) {
     const rootEl = $('#sheetRoot');
@@ -992,10 +1014,10 @@
     const switcher = keys.length > 1 ? `<div class="sheet-books">${keys.map((k) => `<button class="book-chip ${k === root.active ? 'active' : ''}" data-book="${k}">${esc(root.meta[k].name || 'Budget')}${root.meta[k].shared ? ' 👥' : ''}</button>`).join('')}</div>` : '';
     const status = root.account ? `<div class="sheet-status small muted">Signed in as <b>${esc(root.account.username)}</b>${syncState.status === 'ok' ? ' · <span class="good">✓ Synced</span>' : syncState.status === 'offline' ? ' · Offline' : ''}</div>` : '';
     const sh = sheet('More', [
-      { icon: '◎', label: 'Goals & debts', sub: 'When you’ll reach each goal', run: () => go('goals') },
-      { icon: '%', label: 'Split plan', sub: 'See and change how paychecks split', run: () => go('plan') },
-      { icon: '☰', label: 'History', sub: 'Every income and payment', run: () => go('history') },
-      { icon: '⚙', label: 'Settings', sub: 'Account, sync, wallets, theme', run: () => go('settings') }
+      { icon: '✦', label: 'Ask AI', sub: 'Advice about your money', run: () => go('advisor') },
+      { icon: '▦', label: 'Charts & reports', sub: 'Where your money went · PDF & Excel', run: () => go('reports') },
+      { icon: '◎', label: 'Goals & debts', sub: 'What you’re saving for and what you owe', run: () => go('goals') },
+      { icon: '⚙', label: 'Settings', sub: 'Account, wallets, theme', run: () => go('settings') }
     ], status + switcher);
     $$('[data-book]', sh.el).forEach((b) => (b.onclick = () => { sh.el.innerHTML = ''; switchBook(b.dataset.book); }));
   }
@@ -1988,6 +2010,7 @@
     sb.addEventListener('touchend', (e) => { if (x0 != null && x0 - e.changedTouches[0].clientX > 60) closeDrawer(); x0 = null; }); })();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
   $('#fab').onclick = openAddSheet;
+  $$('[data-mtab]').forEach((b) => (b.onclick = () => (b.dataset.mtab === 'more' ? openMoreSheet() : go(b.dataset.mtab))));
   $('#navAdd').onclick = () => { closeDrawer(); openAddSheet(); };
   (async () => {
     loadRoot(await api.load());

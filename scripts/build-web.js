@@ -10,6 +10,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
 
 for (const f of ['app.js', 'logic.js', 'report.js', 'styles.css']) fs.copyFileSync(path.join(root, 'src', f), path.join(out, f));
+fs.mkdirSync(path.join(out, 'fonts'), { recursive: true }); fs.copyFileSync(path.join(root, 'src', 'fonts', 'Inter.woff2'), path.join(out, 'fonts', 'Inter.woff2'));
 for (const f of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) {
   fs.copyFileSync(path.join(root, 'build', f), path.join(out, 'icons', f));
 }
@@ -41,8 +42,8 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   scope: './',
   display: 'standalone',
   orientation: 'portrait',
-  background_color: '#faf6ef',
-  theme_color: '#faf6ef',
+  background_color: '#F5F1E8',
+  theme_color: '#F5F1E8',
   icons: [
     { src: `icons/icon-192.png?v=${version}`, sizes: '192x192', type: 'image/png' },
     { src: `icons/icon-512.png?v=${version}`, sizes: '512x512', type: 'image/png' },
@@ -50,7 +51,7 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   ]
 }, null, 2));
 
-const files = ['./', './index.html', `./styles.css?v=${version}`, `./web-api.js?v=${version}`, `./logic.js?v=${version}`, `./report.js?v=${version}`, `./app.js?v=${version}`,
+const files = ['./', './index.html', './fonts/Inter.woff2', `./styles.css?v=${version}`, `./web-api.js?v=${version}`, `./logic.js?v=${version}`, `./report.js?v=${version}`, `./app.js?v=${version}`,
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 fs.writeFileSync(path.join(out, 'sw.js'), fs.readFileSync(path.join(root, 'web', 'sw.js'), 'utf8')
   .replace('__VERSION__', version).replace('__FILES__', JSON.stringify(files)));
