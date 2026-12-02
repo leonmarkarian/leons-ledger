@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="cream">
+<html lang="en" data-theme="classic">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#faf6ef" />
+  <meta name="theme-color" content="#F5F1E8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.anthropic.com https://*.workers.dev https://leonmarkarian.github.io; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:;" />
   <title>Leon's Ledger</title>
-  <link rel="stylesheet" href="styles.css?v=2.0.2" />
+  <link rel="stylesheet" href="styles.css?v=2.1.0" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" type="image/png" href="icons/icon-192.png?v=2.0.2" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-2.0.2.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png?v=2.1.0" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-2.1.0.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
@@ -38,14 +38,21 @@
   <main id="main"></main>
   <div class="sb-backdrop" id="sbBackdrop"></div>
   <button class="fab" id="fab" aria-label="Add">＋</button>
+  <nav class="tabbar" id="tabbar">
+    <button data-mtab="dashboard"><i class="ti ti-home"></i><span>Home</span></button>
+    <button data-mtab="plan"><i class="ti ti-plan"></i><span>Plan</span></button>
+    <button data-mtab="goals"><i class="ti ti-goals"></i><span>Goals</span></button>
+    <button data-mtab="history"><i class="ti ti-hist"></i><span>History</span></button>
+    <button data-mtab="more"><i class="ti ti-more"></i><span>More</span></button>
+  </nav>
   <div id="sheetRoot"></div>
   <div id="toasts"></div>
   <div id="modalRoot"></div>
   <div id="lockRoot"></div>
   <div id="onboardRoot"></div>
-  <script src="web-api.js?v=2.0.2"></script>
-  <script src="logic.js?v=2.0.2"></script>
-  <script src="report.js?v=2.0.2"></script>
-  <script src="app.js?v=2.0.2"></script>
+  <script src="web-api.js?v=2.1.0"></script>
+  <script src="logic.js?v=2.1.0"></script>
+  <script src="report.js?v=2.1.0"></script>
+  <script src="app.js?v=2.1.0"></script>
 </body>
 </html>

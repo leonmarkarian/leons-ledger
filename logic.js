@@ -136,7 +136,7 @@
         currencySymbol: '$',
         apiKey: '',
         model: 'claude-haiku-5-5',
-        theme: 'cream',
+        theme: 'classic',
         pinHash: '',
         lbpRate: 89500,
         wallets: [{ id: 'w_cash', name: 'Cash', opening: 0 }, { id: 'w_card', name: 'Bank card', opening: 0 }],
